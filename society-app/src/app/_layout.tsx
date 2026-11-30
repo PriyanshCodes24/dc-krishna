@@ -13,10 +13,18 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { AppInput } from "../components/AppInput";
+import { PlotLoginModal } from "../components/PlotLoginModal";
 import { colors, spacing, radius } from "../theme";
 
 function AppTabs() {
-  const { isAdmin, unlockAdmin, lockAdmin } = useAuth();
+  const {
+    isAdmin,
+    unlockAdmin,
+    lockAdmin,
+    isResidentLoggedIn,
+    residentPlotNo,
+    openLoginModal,
+  } = useAuth();
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [checking, setChecking] = useState(false);
@@ -51,19 +59,45 @@ function AppTabs() {
         screenOptions={{
           tabBarActiveTintColor: colors.accent,
           headerRight: () => (
-            <TouchableOpacity
-              onPress={handleTogglePress}
-              style={styles.lockBtn}
-            >
-              <Ionicons
-                name={isAdmin ? "lock-open" : "lock-closed"}
-                size={16}
-                color={isAdmin ? colors.success : colors.muted}
-              />
-              <Text style={[styles.lockText, isAdmin && styles.lockTextActive]}>
-                {isAdmin ? "Admin" : "Resident"}
-              </Text>
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={openLoginModal}
+                style={[
+                  styles.pillBtn,
+                  isResidentLoggedIn && styles.plotPillActive,
+                ]}
+              >
+                <Ionicons
+                  name={isResidentLoggedIn ? "person" : "person-outline"}
+                  size={15}
+                  color={isResidentLoggedIn ? colors.accent : colors.muted}
+                />
+                <Text
+                  style={[
+                    styles.pillText,
+                    isResidentLoggedIn && styles.plotTextActive,
+                  ]}
+                >
+                  {isResidentLoggedIn ? residentPlotNo : "Login"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleTogglePress}
+                style={styles.pillBtn}
+              >
+                <Ionicons
+                  name={isAdmin ? "lock-open" : "lock-closed"}
+                  size={15}
+                  color={isAdmin ? colors.success : colors.muted}
+                />
+                <Text
+                  style={[styles.pillText, isAdmin && styles.adminTextActive]}
+                >
+                  {isAdmin ? "Admin" : "PIN"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           ),
         }}
       >
@@ -107,6 +141,8 @@ function AppTabs() {
           }}
         />
       </Tabs>
+
+      <PlotLoginModal />
 
       <Modal
         visible={pinModalVisible}
@@ -167,22 +203,35 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  lockBtn: {
+  headerActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    marginRight: 14,
+    gap: 8,
+    marginRight: 12,
+  },
+  pillBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.full,
     backgroundColor: colors.bg,
   },
-  lockText: {
+  plotPillActive: {
+    borderWidth: 1,
+    borderColor: colors.accent,
+  },
+  pillText: {
     fontSize: 12,
     fontWeight: "600",
     color: colors.muted,
   },
-  lockTextActive: {
+  plotTextActive: {
+    color: colors.accent,
+    fontWeight: "700",
+  },
+  adminTextActive: {
     color: colors.success,
   },
   overlay: {
