@@ -33,7 +33,15 @@ This document tracks planned features, UX improvements, and administrative decis
 
 ---
 
-## 3. Future V3 Enhancements (Backlog)
+
+## 3. Resident can only download their receipt
+
+- The list will still be there but they can only download theirs
+
+- Add filter of receipts and my receipts
+
+
+## 4. Future V3 Enhancements (Backlog)
 
 - **Push Notifications:**
   - Notify all logged-in Krishna wing devices when a new Invite, Poll, or Receipt is published, or when a resident's complaint status changes.
@@ -45,3 +53,7 @@ This document tracks planned features, UX improvements, and administrative decis
   - Quick lookup by vehicle number plate or blood group / emergency contact for security and medical situations.
 - **Annual Financial Summary (Admin):**
   - Exportable CSV/PDF summary of total maintenance and donation collections by financial year and plot payment status (Paid vs. Pending).
+
+
+  
+
