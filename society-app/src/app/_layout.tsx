@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Tabs } from "expo-router";
 import {
   TouchableOpacity,
@@ -9,7 +9,9 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  AppState,
 } from "react-native";
+import * as Updates from "expo-updates";
 import { Ionicons } from "@expo/vector-icons";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { AppInput } from "../components/AppInput";
@@ -208,6 +210,41 @@ function AppTabs() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+
+    const checkOtaUpdate = async () => {
+      try {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          Alert.alert(
+            "App Update Ready",
+            "A newer version of DC-Krishna has been downloaded. Tap Update Now to apply it.",
+            [
+              { text: "Later", style: "cancel" },
+              {
+                text: "Update Now",
+                onPress: () => Updates.reloadAsync(),
+              },
+            ],
+          );
+        }
+      } catch (err) {
+        console.log("OTA check skipped:", err);
+      }
+    };
+
+    checkOtaUpdate();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        checkOtaUpdate();
+      }
+    });
+
+    return () => sub.remove();
+  }, []);
+
   return (
     <AuthProvider>
       <AppTabs />
