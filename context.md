@@ -1,3 +1,4 @@
+```markdown
 # DC-Krishna Residency — Project Context
 
 ## 1. Overview & Goal
@@ -6,10 +7,11 @@ A mobile-first residential society management app built with the MERN stack + Ex
   1. **Plots Directory:** Track Krishna wing plot/house numbers, resident/owner details, occupancy status, vehicles, and contact info.
   2. **Two-Tier Authentication (Krishna Plot Login + Committee Admin PIN):**
      - **Resident Plot Login (`PlotLoginModal` + `AuthContext`):** Only registered Krishna wing plots (`A1–A50`, `B1–B130`) can claim an account (verified via the last 4 digits of the registered owner/tenant mobile number) and log in using their Plot No and personal password. Sessions persist automatically via `AsyncStorage`.
-     - **Committee Admin PIN:** Committee members unlock administrative write actions (`+ Add Plot`, `+ Create Event`, `+ New Receipt`, password resets) via a shared Committee PIN.
+     - **Committee Admin PIN:** Committee members unlock administrative write actions (`+ Add Plot`, `+ Create Event`, `+ New Receipt`, `+ Create Poll`, password resets) via a shared Committee PIN.
   3. **Meetings & Event Invites (Authenticated One-Tap RSVPs):** Publish society meetings/events with native calendar & time selection, toggle one-tap plot-level RSVPs tied directly to the signed-in plot, and schedule local phone reminders.
   4. **Maintenance & Donation Receipts (Download & Share):** Record payments using preset purpose dropdown options or custom purpose text, generate formatted HTML-to-PDF receipts (`RCP-YYYY-NNN`) with letterhead styling and `PAID` badge, download directly to the device (`Download PDF`), or share via WhatsApp/system share sheet.
-- **Upcoming Roadmap:** Tracked in `ROADMAP.md` (V2: **Polls** with one-vote-per-plot enforcement and **Private Complaint Box** visible only to the submitting plot and Committee Admins; pending committee approval to rename *"Plot"* → *"House"* across screens).
+  5. **Community Polls (One Vote Per Plot):** Committee Admins create and close/reopen society polls; signed-in Krishna wing plots cast or switch one vote per plot with live vote counts, percentages, and visual progress bars.
+- **Upcoming Roadmap:** Tracked in `ROADMAP.md` (V2: **Private Complaint Box** visible only to the submitting plot and Committee Admins, plus Admin Plot Password Reset UI; pending committee approval to rename *"Plot"* → *"House"* across screens).
 
 ---
 
@@ -30,21 +32,23 @@ A mobile-first residential society management app built with the MERN stack + Ex
 ```text
 DC-Krishna/
 ├── CONTEXT.md
-├── ROADMAP.md                  # Future V2/V3 feature plan (Polls, Complaints, Committee items)
+├── ROADMAP.md                  # Future V2/V3 feature plan (Complaints, Committee items)
 ├── backend/
-│   ├── server.js               # Express entry point & route mounting (/plots, /events, /receipts, /auth)
+│   ├── server.js               # Express entry point & route mounting (/plots, /events, /receipts, /polls, /auth)
 │   ├── middleware/
 │   │   ├── adminAuth.js        # Validates x-admin-pin header against process.env.ADMIN_PIN
 │   │   └── residentAuth.js     # Verifies Authorization: Bearer <token> & attaches req.resident.plotNo
 │   ├── models/
 │   │   ├── Plot.js             # Plot schema (includes passwordHash + pre-save plotNo normalization)
 │   │   ├── Event.js            # Meeting/event & RSVP schema
-│   │   └── Receipt.js          # Maintenance/donation receipt schema
+│   │   ├── Receipt.js          # Maintenance/donation receipt schema
+│   │   └── Poll.js             # Community poll schema (options array with per-plot votes tracking)
 │   ├── routes/
 │   │   ├── auth.js             # /verify-pin, /check-plot, /setup-password, /login, /reset-plot-password
 │   │   ├── plots.js            # GET /api/plots (open), POST/PUT/DELETE (requireAdmin)
 │   │   ├── events.js           # GET /api/events (open), PATCH /:id/rsvp (requireResident), POST (requireAdmin)
-│   │   └── receipts.js         # GET /api/receipts (open), POST (requireAdmin)
+│   │   ├── receipts.js         # GET /api/receipts (open), POST (requireAdmin)
+│   │   └── polls.js            # GET /api/polls (open), POST /:id/vote (requireResident), POST & PATCH close (requireAdmin)
 │   └── utils/
 │       └── plotHelper.js       # normalizePlotNo() ("b-075" -> "B75") & isValidKrishnaFormat() (A/B series)
 └── society-app/
@@ -57,10 +61,11 @@ DC-Krishna/
         ├── config/
         │   └── api.ts          # Exports API_BASE_URL (with Render fallback for EAS OTA builds)
         ├── app/
-        │   ├── _layout.tsx     # AuthProvider wrapper, bottom tabs, PlotLoginModal & header pills
+        │   ├── _layout.tsx     # AuthProvider wrapper, bottom tabs (Plots, Invites, Receipts, Polls), PlotLoginModal & header pills
         │   ├── index.tsx       # Plots screen (centered Add Plot modal, admin-gated)
         │   ├── events.tsx      # Meetings & Invites screen (one-tap authenticated RSVP, native picker)
-        │   └── receipts.tsx    # Receipts generation (purpose dropdown + custom text), Download PDF & Share
+        │   ├── receipts.tsx    # Receipts generation (purpose dropdown + custom text), Download PDF & Share
+        │   └── polls.tsx       # Community Polls screen (admin poll builder, one-vote-per-plot bars, close/reopen)
         ├── components/
         │   ├── AppInput.tsx    # Reusable TextInput wrapper (dark text & visible placeholders on Android)
         │   └── PlotLoginModal.tsx # 2-step Krishna plot login / claim modal with visual progress bar
@@ -69,3 +74,104 @@ DC-Krishna/
         └── services/
             ├── pdfReceipt.ts   # Base64 HTML-to-PDF letterhead generation, Android SAF Download & Share sheet
             └── reminders.ts    # Local scheduled notifications with Expo Go safe fallback
+
+```
+
+---
+
+## 4. Feature Ownership (Vertical Slices)
+
+* **Plots, Receipts, Polls, Auth & Theme Infrastructure (Priyansh):**
+* `backend/models/Plot.js`, `backend/routes/plots.js`, `society-app/src/app/index.tsx`
+* `backend/models/Receipt.js`, `backend/routes/receipts.js`, `society-app/src/app/receipts.tsx`, `society-app/src/services/pdfReceipt.ts`
+* `backend/models/Poll.js`, `backend/routes/polls.js`, `society-app/src/app/polls.tsx`
+* `backend/routes/auth.js`, `backend/middleware/adminAuth.js`, `backend/middleware/residentAuth.js`, `backend/utils/plotHelper.js`
+* `society-app/src/theme.ts`, `society-app/src/config/api.ts`, `society-app/src/context/AuthContext.tsx`, `society-app/src/components/AppInput.tsx`, `society-app/src/components/PlotLoginModal.tsx`
+
+
+* **Meetings & Event Invites (Dhruval):**
+* `backend/models/Event.js`, `backend/routes/events.js`, `society-app/src/app/events.tsx`, `society-app/src/services/reminders.ts`
+
+
+* **Shared Files (Coordinate before editing):**
+* `society-app/src/app/_layout.tsx`, `backend/server.js`, `society-app/app.json`, `society-app/eas.json`, `society-app/tsconfig.json`, `ROADMAP.md`
+
+
+
+---
+
+## 5. Authentication & Role Gating
+
+* **Committee Admin Actions:**
+1. Call `const { isAdmin, adminPin } = useAuth();` **inside** the screen component body.
+2. Hide admin write forms/buttons behind `{isAdmin && (...)}`.
+3. Include `'x-admin-pin': adminPin` in the `headers` object of admin `POST` / `PUT` / `DELETE` / `PATCH` `fetch` requests.
+
+
+* **Resident Plot Actions (`AuthContext` + `requireResident`):**
+1. Call `const { isResidentLoggedIn, residentPlotNo, residentToken, openLoginModal } = useAuth();` inside the screen component.
+2. If `!isResidentLoggedIn`, prompt the user and call `openLoginModal()` instead of requiring manual plot typing.
+3. Send `Authorization: `Bearer ${residentToken}`` in protected resident endpoints (`PATCH /api/events/:id/rsvp`, `POST /api/polls/:id/vote`, and upcoming Complaints). Backend middleware derives `req.resident.plotNo` directly from the verified token.
+
+
+* **Backend Configuration:** `ADMIN_PIN` (and optional `JWT_SECRET`) must be set in both local `backend/.env` and Render's **Environment Variables** dashboard.
+
+---
+
+## 6. Technical Quirks & Conventions
+
+* **Resident UX & Terminology:** Resident-facing flows (login, RSVPs, receipt downloads, polls, complaints) must use large touch targets, plain language, and zero manual plot typing once signed in. Keep `"Plot"` terminology in screens until the society committee approves switching to `"House"`.
+* **Safe JSON Parsing on API Calls:** Always parse responses safely (`res.text()` wrapped in `try/catch` `JSON.parse`) in new screens so Render cold starts or 404 HTML responses display a clean alert instead of crashing `res.json()`.
+* **Styling & Design Tokens (`theme.ts`):** Always use `StyleSheet` with `colors`, `spacing`, `radius`, and `sharedStyles` from `src/theme.ts` (avoid Tailwind/NativeWind and avoid hardcoding hex colors in screens).
+* **API URLs (`config/api.ts`):** Import `API_BASE_URL` from `src/config/api.ts` instead of reading `process.env.EXPO_PUBLIC_API_URL` directly in screens, ensuring OTA builds always resolve to `https://dc-krishna.onrender.com/api`.
+* **Android Input Legibility (`AppInput.tsx`):** Always use `<AppInput>` instead of raw `<TextInput>` so placeholder text and typed input remain clearly legible on Android in both light and dark system themes.
+* **Centered Modals:** Wrap popup modals in `<KeyboardAvoidingView style={styles.modalOverlay}>` → `<View style={styles.modalBox}>` → `<ScrollView>` (do not nest duplicate `modalOverlay` views).
+* **Mongoose 8+ Hooks (`Plot.js`):** Synchronous `pre("save")` hooks must **not** accept or invoke `next()`; mutate `this` directly inside `function () { ... }`.
+* **Native Date & Time Picker (`events.tsx`):** Uses `@react-native-community/datetimepicker` with `minimumDate={new Date()}`. Because this adds native Android code, a fresh EAS APK build (`eas build -p android --profile preview`) is required before pushing future OTA updates to standalone APKs.
+* **PDF Generation & Download (`pdfReceipt.ts`):** Uses `Print.printToFileAsync({ html, base64: true })` via `expo-file-system/legacy`. `generateAndShareReceipt` writes to `FileSystem.cacheDirectory` and opens `Sharing.shareAsync`; `downloadReceiptPdf` uses Android's `StorageAccessFramework` so residents can save receipts directly to a chosen folder without extra native packages.
+* **Notifications (`reminders.ts`):** Custom Android notification channels are skipped inside Expo Go (`Constants.appOwnership === 'expo'`) to avoid `NullPointerException`, and enabled automatically in standalone EAS APK builds.
+* **Environment Variables:** `society-app/.env` and `backend/.env` are gitignored. Every collaborator must maintain local `.env` files with `EXPO_PUBLIC_API_URL=https://dc-krishna.onrender.com/api` (frontend) and `ADMIN_PIN=<pin>` (backend).
+
+---
+
+## 7. Common Commands
+
+* **Run backend locally:**
+```bash
+cd backend && node server.js
+
+```
+
+
+* **Run app locally (Expo Go):**
+```bash
+cd society-app && npx expo start
+
+```
+
+
+* **Push live JS/UI updates to installed APKs (OTA):**
+```bash
+cd society-app && npx eas-cli update --branch preview --platform android --message "Describe change"
+
+```
+
+
+* **Build a new Android APK (needed when adding native packages like datetimepicker or editing app.json):**
+```bash
+cd society-app && npx eas-cli build -p android --profile preview
+
+```
+
+
+
+```
+
+Save this to `CONTEXT.md`, then commit and push:
+
+```bash
+git add CONTEXT.md
+git commit -m "docs: update CONTEXT.md with Community Polls feature"
+git push origin main
+
+```
