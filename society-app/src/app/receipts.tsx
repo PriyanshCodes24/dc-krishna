@@ -9,11 +9,15 @@ import {
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { generateAndShareReceipt, ReceiptData } from "../services/pdfReceipt";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  generateAndShareReceipt,
+  downloadReceiptPdf,
+  ReceiptData,
+} from "../services/pdfReceipt";
 import { useAuth } from "../context/AuthContext";
 import { AppInput } from "../components/AppInput";
 import { colors, spacing, radius, sharedStyles } from "../theme";
-
 import { API_BASE_URL } from "../config/api";
 
 const API_URL = `${API_BASE_URL}/receipts`;
@@ -91,6 +95,22 @@ export default function ReceiptsScreen() {
       await generateAndShareReceipt(saved);
     } catch (err: any) {
       Alert.alert("Error", err.message);
+    }
+  };
+
+  const handleDownload = async (receipt: Receipt) => {
+    try {
+      await downloadReceiptPdf(receipt);
+    } catch (err: any) {
+      Alert.alert("Download Failed", err.message || "Could not save PDF.");
+    }
+  };
+
+  const handleShare = async (receipt: Receipt) => {
+    try {
+      await generateAndShareReceipt(receipt);
+    } catch (err: any) {
+      Alert.alert("Share Failed", err.message || "Could not share PDF.");
     }
   };
 
@@ -219,12 +239,32 @@ export default function ReceiptsScreen() {
               <Text style={styles.meta}>
                 {item.purpose} • {item.paymentMode}
               </Text>
-              <TouchableOpacity
-                style={styles.reShareBtn}
-                onPress={() => generateAndShareReceipt(item)}
-              >
-                <Text style={styles.reShareText}>Share PDF Again</Text>
-              </TouchableOpacity>
+
+              <View style={styles.cardActions}>
+                <TouchableOpacity
+                  style={styles.downloadBtn}
+                  onPress={() => handleDownload(item)}
+                >
+                  <Ionicons
+                    name="download-outline"
+                    size={16}
+                    color={colors.card}
+                  />
+                  <Text style={styles.downloadText}>Download PDF</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareBtn}
+                  onPress={() => handleShare(item)}
+                >
+                  <Ionicons
+                    name="share-social-outline"
+                    size={16}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.shareText}>Share</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
         />
@@ -310,17 +350,39 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
-  reShareBtn: {
-    marginTop: spacing.sm,
-    alignSelf: "flex-start",
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.sm,
+  cardActions: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
-  reShareText: {
+  downloadBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingVertical: 9,
+    borderRadius: radius.md,
+  },
+  downloadText: {
+    color: colors.card,
+    fontWeight: "600",
+    fontSize: 13,
+  },
+  shareBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.primaryLight,
+    paddingVertical: 9,
+    borderRadius: radius.md,
+  },
+  shareText: {
     color: colors.primary,
     fontWeight: "600",
-    fontSize: 12,
+    fontSize: 13,
   },
 });

@@ -1,3 +1,4 @@
+import { Alert, Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -14,7 +15,7 @@ export interface ReceiptData {
   createdAt?: string;
 }
 
-export const generateAndShareReceipt = async (receipt: ReceiptData) => {
+const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
   const dateStr = new Date(receipt.createdAt || Date.now()).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -52,7 +53,11 @@ export const generateAndShareReceipt = async (receipt: ReceiptData) => {
 
   const { base64 } = await Print.printToFileAsync({ html, base64: true });
   if (!base64) throw new Error('Failed to generate PDF data');
+  return base64;
+};
 
+export const generateAndShareReceipt = async (receipt: ReceiptData) => {
+  const base64 = await buildReceiptBase64(receipt);
   const targetUri = `${FileSystem.cacheDirectory}${receipt.receiptNo}.pdf`;
   await FileSystem.writeAsStringAsync(targetUri, base64, {
     encoding: FileSystem.EncodingType.Base64,
@@ -62,5 +67,38 @@ export const generateAndShareReceipt = async (receipt: ReceiptData) => {
     UTI: '.pdf',
     mimeType: 'application/pdf',
     dialogTitle: `Share ${receipt.receiptNo}`,
+  });
+};
+
+export const downloadReceiptPdf = async (receipt: ReceiptData) => {
+  const base64 = await buildReceiptBase64(receipt);
+  const fileName = `${receipt.receiptNo}.pdf`;
+
+  if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+    const permissions =
+      await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!permissions.granted) return;
+
+    const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+      permissions.directoryUri,
+      fileName,
+      'application/pdf'
+    );
+    await FileSystem.writeAsStringAsync(fileUri, base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    Alert.alert('Downloaded', `${fileName} has been saved to your selected folder.`);
+    return;
+  }
+
+  // Fallback for iOS
+  const targetUri = `${FileSystem.documentDirectory}${fileName}`;
+  await FileSystem.writeAsStringAsync(targetUri, base64, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  await Sharing.shareAsync(targetUri, {
+    UTI: '.pdf',
+    mimeType: 'application/pdf',
+    dialogTitle: `Save ${fileName}`,
   });
 };
