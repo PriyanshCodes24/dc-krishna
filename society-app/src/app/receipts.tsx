@@ -121,6 +121,7 @@ export default function ReceiptsScreen() {
           <>
             <Text style={styles.header}>Generate Receipt</Text>
             <View style={sharedStyles.card}>
+              <Text style={styles.label}>Receipt Category</Text>
               <View style={styles.row}>
                 {(["Maintenance", "Donation"] as const).map((cat) => (
                   <TouchableOpacity
@@ -147,29 +148,37 @@ export default function ReceiptsScreen() {
                 ))}
               </View>
 
+              <Text style={styles.label}>Plot No</Text>
               <AppInput
-                placeholder="Plot No (e.g. 14 or A-5)"
+                placeholder="e.g. A14 or B113"
                 value={plotNo}
                 onChangeText={setPlotNo}
                 autoCapitalize="characters"
               />
+
+              <Text style={styles.label}>Received From</Text>
               <AppInput
-                placeholder="Received From (Name)"
+                placeholder="e.g. Rajeshbhai Patel"
                 value={payerName}
                 onChangeText={setPayerName}
               />
+
+              <Text style={styles.label}>Purpose</Text>
               <AppInput
-                placeholder="Purpose"
+                placeholder="e.g. Annual Maintenance 2026"
                 value={purpose}
                 onChangeText={setPurpose}
               />
+
+              <Text style={styles.label}>Amount (₹)</Text>
               <AppInput
-                placeholder="Amount (₹)"
+                placeholder="e.g. 5000"
                 keyboardType="numeric"
                 value={amount}
                 onChangeText={setAmount}
               />
 
+              <Text style={styles.label}>Payment Mode</Text>
               <View style={styles.row}>
                 {(["UPI", "Cash", "Cheque", "Bank Transfer"] as const).map(
                   (mode) => (
@@ -198,6 +207,7 @@ export default function ReceiptsScreen() {
                 )}
               </View>
 
+              <Text style={styles.label}>Transaction / Cheque Reference</Text>
               <AppInput
                 placeholder="UPI Ref / Cheque No (Optional)"
                 value={transactionRef}
@@ -286,6 +296,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.sm,
     color: colors.text,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
   },
   row: {
     flexDirection: "row",
