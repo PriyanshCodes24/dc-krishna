@@ -2,24 +2,21 @@
 # DC-Krishna Residency — Project Context
 
 ## 1. Overview & Goal
-A mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for the **Krishna wing** (`A` and `B` series plots).
-- **Core Features:**
+A mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for the **Krishna wing** (`A` and `B` series plots), designed with simple, elder-friendly resident flows.
+- **Completed Features:**
   1. **Plots Directory:** Track Krishna wing plot/house numbers, resident/owner details, occupancy status, vehicles, and contact info.
-  2. **Meetings & Event Invites:** Publish society meetings/events with native calendar & time selection, toggle plot-level RSVPs, and schedule local phone reminders.
-  3. **Maintenance & Donation Receipts:** Record payments, generate formatted HTML-to-PDF receipts (`RCP-YYYY-NNN`), and share directly via WhatsApp/system share sheet.
-  4. **Two-Tier Authentication (Krishna Plot Login + Committee Admin PIN):**
-     - **Resident Plot Login:** Only registered Krishna wing plots (`A1–A50`, `B1–B130`) can claim an account (verified via the last 4 digits of the registered owner/tenant mobile number) and log in using their Plot No and personal password.
+  2. **Two-Tier Authentication (Krishna Plot Login + Committee Admin PIN):**
+     - **Resident Plot Login (`PlotLoginModal` + `AuthContext`):** Only registered Krishna wing plots (`A1–A50`, `B1–B130`) can claim an account (verified via the last 4 digits of the registered owner/tenant mobile number) and log in using their Plot No and personal password. Sessions persist automatically via `AsyncStorage`.
      - **Committee Admin PIN:** Committee members unlock administrative write actions (`+ Add Plot`, `+ Create Event`, `+ New Receipt`, password resets) via a shared Committee PIN.
-- **Upcoming V2 Roadmap (In Progress):**
-  - **Frontend Plot Login UI:** Wiring `AuthContext.tsx` and the Login / Claim Plot screen to `/api/auth/check-plot`, `/setup-password`, and `/login`.
-  - **Polls:** One-vote-per-plot society polls enforced via the logged-in resident's `plotNo`.
-  - **Private Complaint Box:** Resident-submitted complaints visible strictly to the submitting plot and Committee Admins.
+  3. **Meetings & Event Invites (Authenticated One-Tap RSVPs):** Publish society meetings/events with native calendar & time selection, toggle one-tap plot-level RSVPs tied directly to the signed-in plot, and schedule local phone reminders.
+  4. **Maintenance & Donation Receipts (Download & Share):** Record payments, generate formatted HTML-to-PDF receipts (`RCP-YYYY-NNN`), download directly to the device (`Download PDF`), or share via WhatsApp/system share sheet.
+- **Upcoming Roadmap:** Tracked in `ROADMAP.md` (V2: **Polls** with one-vote-per-plot enforcement and **Private Complaint Box** visible only to the submitting plot and Committee Admins; pending committee approval to rename *"Plot"* → *"House"* across screens).
 
 ---
 
 ## 2. Tech Stack & Services
 - **Frontend:** React Native, Expo SDK 58 (`expo-router`), TypeScript (`moduleResolution: "bundler"`)
-  - **Key Packages:** `expo-print`, `expo-sharing`, `expo-file-system`, `expo-notifications`, `expo-updates`, `expo-constants`, `@expo/vector-icons`, `@react-native-community/datetimepicker`
+  - **Key Packages:** `@react-native-async-storage/async-storage`, `expo-print`, `expo-sharing`, `expo-file-system`, `expo-notifications`, `expo-updates`, `expo-constants`, `@expo/vector-icons`, `@react-native-community/datetimepicker`
 - **Backend:** Node.js, Express.js, Mongoose (uses built-in Node `crypto` for `scrypt` password hashing and HMAC session tokens—zero extra auth dependencies)
 - **Database:** MongoDB Atlas
 - **Hosting & Builds:**
@@ -34,6 +31,7 @@ A mobile-first residential society management app built with the MERN stack + Ex
 ```text
 DC-Krishna/
 ├── CONTEXT.md
+├── ROADMAP.md                  # Future V2/V3 feature plan (Polls, Complaints, Committee items)
 ├── backend/
 │   ├── server.js               # Express entry point & route mounting (/plots, /events, /receipts, /auth)
 │   ├── middleware/
@@ -46,7 +44,7 @@ DC-Krishna/
 │   ├── routes/
 │   │   ├── auth.js             # /verify-pin, /check-plot, /setup-password, /login, /reset-plot-password
 │   │   ├── plots.js            # GET /api/plots (open), POST/PUT/DELETE (requireAdmin)
-│   │   ├── events.js           # GET /api/events & PATCH /:id/rsvp (open), POST/PUT/DELETE (requireAdmin)
+│   │   ├── events.js           # GET /api/events (open), PATCH /:id/rsvp (requireResident), POST (requireAdmin)
 │   │   └── receipts.js         # GET /api/receipts (open), POST (requireAdmin)
 │   └── utils/
 │       └── plotHelper.js       # normalizePlotNo() ("b-075" -> "B75") & isValidKrishnaFormat() (A/B series)
@@ -60,16 +58,17 @@ DC-Krishna/
         ├── config/
         │   └── api.ts          # Exports API_BASE_URL (with Render fallback for EAS OTA builds)
         ├── app/
-        │   ├── _layout.tsx     # AuthProvider wrapper, bottom tabs & header Resident/Admin PIN toggle
+        │   ├── _layout.tsx     # AuthProvider wrapper, bottom tabs, PlotLoginModal & header pills
         │   ├── index.tsx       # Plots screen (centered Add Plot modal, admin-gated)
-        │   ├── events.tsx      # Meetings & Invites screen (native DateTimePicker, admin-gated create)
-        │   └── receipts.tsx    # Receipts generation & history screen (admin-gated create)
+        │   ├── events.tsx      # Meetings & Invites screen (one-tap authenticated RSVP, native picker)
+        │   └── receipts.tsx    # Receipts generation, Download PDF & Share history screen
         ├── components/
-        │   └── AppInput.tsx    # Reusable TextInput wrapper (dark text & visible placeholders on Android)
+        │   ├── AppInput.tsx    # Reusable TextInput wrapper (dark text & visible placeholders on Android)
+        │   └── PlotLoginModal.tsx # 2-step Krishna plot login / claim modal with visual progress bar
         ├── context/
-        │   └── AuthContext.tsx # Global isAdmin, adminPin, unlockAdmin(), lockAdmin() state
+        │   └── AuthContext.tsx # Global admin PIN & persistent AsyncStorage resident session state
         └── services/
-            ├── pdfReceipt.ts   # Base64 HTML-to-PDF generation + cache write + share sheet
+            ├── pdfReceipt.ts   # Base64 HTML-to-PDF generation, Android SAF Download & Share sheet
             └── reminders.ts    # Local scheduled notifications with Expo Go safe fallback
 
 ```
@@ -82,7 +81,7 @@ DC-Krishna/
 * `backend/models/Plot.js`, `backend/routes/plots.js`, `society-app/src/app/index.tsx`
 * `backend/models/Receipt.js`, `backend/routes/receipts.js`, `society-app/src/app/receipts.tsx`, `society-app/src/services/pdfReceipt.ts`
 * `backend/routes/auth.js`, `backend/middleware/adminAuth.js`, `backend/middleware/residentAuth.js`, `backend/utils/plotHelper.js`
-* `society-app/src/theme.ts`, `society-app/src/config/api.ts`, `society-app/src/context/AuthContext.tsx`, `society-app/src/components/AppInput.tsx`
+* `society-app/src/theme.ts`, `society-app/src/config/api.ts`, `society-app/src/context/AuthContext.tsx`, `society-app/src/components/AppInput.tsx`, `society-app/src/components/PlotLoginModal.tsx`
 
 
 * **Meetings & Event Invites (Dhruval):**
@@ -90,24 +89,24 @@ DC-Krishna/
 
 
 * **Shared Files (Coordinate before editing):**
-* `society-app/src/app/_layout.tsx`, `backend/server.js`, `society-app/app.json`, `society-app/eas.json`, `society-app/tsconfig.json`
+* `society-app/src/app/_layout.tsx`, `backend/server.js`, `society-app/app.json`, `society-app/eas.json`, `society-app/tsconfig.json`, `ROADMAP.md`
 
 
 
 ---
 
-## 5. Authentication & Admin Gating
+## 5. Authentication & Role Gating
 
-* **How to Gate Admin Actions in Any Screen:**
-1. Call `const { isAdmin, adminPin } = useAuth();` **inside** the screen component body (never at the top level of the file).
-2. Hide write buttons behind `{isAdmin && (...)}`.
+* **Committee Admin Actions:**
+1. Call `const { isAdmin, adminPin } = useAuth();` **inside** the screen component body.
+2. Hide admin write forms/buttons behind `{isAdmin && (...)}`.
 3. Include `'x-admin-pin': adminPin` in the `headers` object of admin `POST` / `PUT` / `DELETE` `fetch` requests.
 
 
-* **Krishna Plot Authentication (`backend/routes/auth.js`):**
-* Plot numbers are normalized via `normalizePlotNo()` (`"b-113"` / `"B 113"` → `"B113"`) and restricted to Krishna wing (`A1–A50`, `B1–B130`).
-* First-time setup (`POST /api/auth/setup-password`) verifies the last 4 digits of the registered owner/tenant mobile number before hashing the personal password with `crypto.scryptSync`.
-* Protected resident endpoints use `requireResident` (`Authorization: Bearer <token>`), exposing `req.resident.plotNo`.
+* **Resident Plot Actions (`AuthContext` + `requireResident`):**
+1. Call `const { isResidentLoggedIn, residentPlotNo, residentToken, openLoginModal } = useAuth();` inside the screen component.
+2. If `!isResidentLoggedIn`, prompt the user and call `openLoginModal()` instead of requiring manual plot typing.
+3. Send `Authorization: `Bearer ${residentToken}`` in protected resident endpoints (e.g., `PATCH /api/events/:id/rsvp`, upcoming Polls and Complaints). Backend middleware derives `req.resident.plotNo` directly from the verified token.
 
 
 * **Backend Configuration:** `ADMIN_PIN` (and optional `JWT_SECRET`) must be set in both local `backend/.env` and Render's **Environment Variables** dashboard.
@@ -116,13 +115,14 @@ DC-Krishna/
 
 ## 6. Technical Quirks & Conventions
 
+* **Resident UX & Terminology:** Resident-facing flows (login, RSVPs, receipt downloads, polls, complaints) must use large touch targets, plain language, and zero manual plot typing once signed in. Keep `"Plot"` terminology in screens until the society committee approves switching to `"House"`.
 * **Styling & Design Tokens (`theme.ts`):** Always use `StyleSheet` with `colors`, `spacing`, `radius`, and `sharedStyles` from `src/theme.ts` (avoid Tailwind/NativeWind and avoid hardcoding hex colors in screens).
 * **API URLs (`config/api.ts`):** Import `API_BASE_URL` from `src/config/api.ts` instead of reading `process.env.EXPO_PUBLIC_API_URL` directly in screens, ensuring OTA builds always resolve to `https://dc-krishna.onrender.com/api`.
 * **Android Input Legibility (`AppInput.tsx`):** Always use `<AppInput>` instead of raw `<TextInput>` so placeholder text and typed input remain clearly legible on Android in both light and dark system themes.
 * **Centered Modals:** Wrap popup modals in `<KeyboardAvoidingView style={styles.modalOverlay}>` → `<View style={styles.modalBox}>` → `<ScrollView>` (do not nest duplicate `modalOverlay` views).
 * **Mongoose 8+ Hooks (`Plot.js`):** Synchronous `pre("save")` hooks must **not** accept or invoke `next()`; mutate `this` directly inside `function () { ... }`.
 * **Native Date & Time Picker (`events.tsx`):** Uses `@react-native-community/datetimepicker` with `minimumDate={new Date()}`. Because this adds native Android code, a fresh EAS APK build (`eas build -p android --profile preview`) is required before pushing future OTA updates to standalone APKs.
-* **PDF Generation (`pdfReceipt.ts`):** Uses `Print.printToFileAsync({ html, base64: true })` and writes via `expo-file-system/legacy` to `FileSystem.cacheDirectory` so sharing works identically in both Expo Go and standalone APKs.
+* **PDF Generation & Download (`pdfReceipt.ts`):** Uses `Print.printToFileAsync({ html, base64: true })` via `expo-file-system/legacy`. `generateAndShareReceipt` writes to `FileSystem.cacheDirectory` and opens `Sharing.shareAsync`; `downloadReceiptPdf` uses Android's `StorageAccessFramework` so residents can save receipts directly to a chosen folder without extra native packages.
 * **Notifications (`reminders.ts`):** Custom Android notification channels are skipped inside Expo Go (`Constants.appOwnership === 'expo'`) to avoid `NullPointerException`, and enabled automatically in standalone EAS APK builds.
 * **Environment Variables:** `society-app/.env` and `backend/.env` are gitignored. Every collaborator must maintain local `.env` files with `EXPO_PUBLIC_API_URL=https://dc-krishna.onrender.com/api` (frontend) and `ADMIN_PIN=<pin>` (backend).
 
@@ -164,7 +164,7 @@ cd society-app && npx eas-cli build -p android --profile preview
 Save this to `CONTEXT.md`, then commit and push:
 ```bash
 git add CONTEXT.md
-git commit -m "docs: update CONTEXT.md with theme tokens and Krishna plot auth"
+git commit -m "docs: update CONTEXT.md with plot login, authenticated RSVPs, and PDF download"
 git push origin main
 
 ```
