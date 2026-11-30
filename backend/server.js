@@ -12,6 +12,7 @@ app.use("/api/plots", require("./routes/plots"));
 app.use("/api/events", require("./routes/events"));
 app.use("/api/receipts", require("./routes/receipts"));
 app.use("/api/auth", require("./routes/auth"));
+app.use("/api/polls", require("./routes/polls"));
 // app.post("/api/auth/verify-pin", (req, res) => {
 //   const { pin } = req.body;
 //   if (pin && pin === process.env.ADMIN_PIN) {
