@@ -40,6 +40,7 @@ router.post("/", requireAdmin, async (req, res) => {
       options: cleanOptions,
     });
 
+    req.app.get("io")?.emit("polls:updated", { type: "created", poll });
     res.status(201).json(poll);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -70,6 +71,8 @@ router.post("/:id/vote", requireResident, async (req, res) => {
     targetOption.votes.push(plotNo);
 
     await poll.save();
+
+    req.app.get("io")?.emit("polls:updated", { type: "updated", poll });
     res.json(poll);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -81,6 +84,9 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   try {
     const deleted = await Poll.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Poll not found." });
+    req.app
+      .get("io")
+      ?.emit("polls:updated", { type: "deleted", id: req.params.id });
     res.json({ message: "Poll deleted.", id: req.params.id });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -95,6 +101,8 @@ router.patch("/:id/toggle-close", requireAdmin, async (req, res) => {
 
     poll.isClosed = !poll.isClosed;
     await poll.save();
+
+    req.app.get("io")?.emit("polls:updated", { type: "updated", poll });
     res.json(poll);
   } catch (err) {
     res.status(400).json({ error: err.message });
