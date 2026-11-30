@@ -2,6 +2,7 @@ const express = require("express");
 const Event = require("../models/Event");
 const router = express.Router();
 const requireAdmin = require("../middleware/adminAuth");
+const requireResident = require("../middleware/residentAuth");
 
 router.get("/", async (req, res) => {
   try {
@@ -21,13 +22,12 @@ router.post("/", requireAdmin, async (req, res) => {
   }
 });
 
-router.patch("/:id/rsvp", async (req, res) => {
+router.patch("/:id/rsvp", requireResident, async (req, res) => {
   try {
-    const { plotNo } = req.body;
     const event = await Event.findById(req.params.id);
     if (!event) return res.status(404).json({ error: "Event not found" });
 
-    const cleanPlot = plotNo.toUpperCase().trim();
+    const cleanPlot = req.resident.plotNo;
     const exists = event.attendingPlots.includes(cleanPlot);
     event.attendingPlots = exists
       ? event.attendingPlots.filter((p) => p !== cleanPlot)

@@ -40,8 +40,15 @@ export default function EventsScreen() {
   const [eventDate, setEventDate] = useState<Date>(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [rsvpPlot, setRsvpPlot] = useState("");
-  const { isAdmin, adminPin } = useAuth();
+
+  const {
+    isAdmin,
+    adminPin,
+    isResidentLoggedIn,
+    residentPlotNo,
+    residentToken,
+    openLoginModal,
+  } = useAuth();
 
   const fetchEvents = async () => {
     try {
@@ -120,10 +127,14 @@ export default function EventsScreen() {
   };
 
   const handleRsvp = async (eventId: string) => {
-    if (!rsvpPlot.trim()) {
+    if (!isResidentLoggedIn || !residentToken) {
       Alert.alert(
-        "Enter Plot No",
-        "Type your Plot No in the RSVP box above first.",
+        "Sign In Required",
+        "Please sign in with your Plot No first to mark attending.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Sign In", onPress: openLoginModal },
+        ],
       );
       return;
     }
@@ -131,10 +142,17 @@ export default function EventsScreen() {
     try {
       const res = await fetch(`${API_URL}/${eventId}/rsvp`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plotNo: rsvpPlot.trim() }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
+        },
       });
-      if (res.ok) fetchEvents();
+      const data = await res.json();
+      if (!res.ok) {
+        Alert.alert("Could Not Update", data.error || "Please try again.");
+        return;
+      }
+      fetchEvents();
     } catch (err) {
       console.error(err);
     }
@@ -246,17 +264,6 @@ export default function EventsScreen() {
           </View>
         )}
 
-        <View style={[sharedStyles.card, styles.rsvpBar]}>
-          <Text style={styles.rsvpLabel}>Your Plot No for RSVP:</Text>
-          <AppInput
-            style={styles.rsvpInput}
-            placeholder="e.g. B113"
-            value={rsvpPlot}
-            onChangeText={setRsvpPlot}
-            autoCapitalize="characters"
-          />
-        </View>
-
         <FlatList
           data={events}
           scrollEnabled={false}
@@ -264,8 +271,8 @@ export default function EventsScreen() {
           renderItem={({ item }) => {
             const dt = new Date(item.eventDate);
             const isAttending =
-              rsvpPlot.trim() !== "" &&
-              item.attendingPlots.includes(rsvpPlot.trim().toUpperCase());
+              Boolean(residentPlotNo) &&
+              item.attendingPlots.includes(residentPlotNo!);
 
             return (
               <View style={sharedStyles.card}>
@@ -309,7 +316,9 @@ export default function EventsScreen() {
                         fontWeight: "600",
                       }}
                     >
-                      {isAttending ? "✓ Attending" : "Mark Attending"}
+                      {isAttending
+                        ? `✓ Attending (${residentPlotNo})`
+                        : "Mark Attending"}
                     </Text>
                   </TouchableOpacity>
 
@@ -378,23 +387,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: colors.text,
-  },
-  rsvpBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: spacing.md,
-  },
-  rsvpLabel: {
-    fontWeight: "600",
-    color: colors.text,
-  },
-  rsvpInput: {
-    width: 110,
-    marginBottom: 0,
-    paddingVertical: 6,
-    textAlign: "center",
-    fontWeight: "700",
   },
   cardHeader: {
     flexDirection: "row",
