@@ -17,8 +17,10 @@ import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput } from "../components/AppInput";
+import { io } from "socket.io-client";
 
 const API_URL = `${API_BASE_URL}/polls`;
+const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
 
 interface PollOption {
   _id: string;
@@ -86,16 +88,45 @@ export default function PollsScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchPolls();
+
+      const socket = io(SOCKET_URL, {
+        transports: ["websocket", "polling"],
+      });
+
+      socket.on(
+        "polls:updated",
+        (payload: { type: string; poll?: Poll; id?: string }) => {
+          if (payload.type === "created" && payload.poll) {
+            setPolls((prev) =>
+              prev.some((p) => p._id === payload.poll!._id)
+                ? prev
+                : [payload.poll!, ...prev],
+            );
+          } else if (payload.type === "updated" && payload.poll) {
+            setPolls((prev) =>
+              prev.map((p) =>
+                p._id === payload.poll!._id ? payload.poll! : p,
+              ),
+            );
+          } else if (payload.type === "deleted" && payload.id) {
+            setPolls((prev) => prev.filter((p) => p._id !== payload.id));
+          } else {
+            fetchPolls();
+          }
+        },
+      );
+
+      // Lightweight fallback sync every 15s in case mobile data drops socket briefly
       const interval = setInterval(() => {
         fetchPolls();
       }, 15000);
-      return () => clearInterval(interval);
+
+      return () => {
+        socket.disconnect();
+        clearInterval(interval);
+      };
     }, [fetchPolls]),
   );
-
-  useEffect(() => {
-    fetchPolls();
-  }, [fetchPolls]);
 
   const updateOptionText = (index: number, value: string) => {
     const next = [...options];
