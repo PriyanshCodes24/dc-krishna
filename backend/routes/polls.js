@@ -76,6 +76,17 @@ router.post("/:id/vote", requireResident, async (req, res) => {
   }
 });
 
+// Delete a poll (Admin only)
+router.delete("/:id", requireAdmin, async (req, res) => {
+  try {
+    const deleted = await Poll.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ error: "Poll not found." });
+    res.json({ message: "Poll deleted.", id: req.params.id });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Close or reopen poll (Admin only)
 router.patch("/:id/toggle-close", requireAdmin, async (req, res) => {
   try {

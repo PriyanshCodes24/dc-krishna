@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -7,8 +7,10 @@ import {
   StyleSheet,
   Alert,
   ScrollView,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
 import { API_BASE_URL } from "../config/api";
@@ -32,6 +34,19 @@ interface Poll {
   createdAt: string;
 }
 
+const parseJsonSafe = async (res: Response) => {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      res.status === 404
+        ? "Polls API is not live on the server yet. Please deploy backend updates."
+        : "Server is waking up or unavailable. Please try again in a few seconds.",
+    );
+  }
+};
+
 export default function PollsScreen() {
   const {
     isAdmin,
@@ -43,24 +58,41 @@ export default function PollsScreen() {
   } = useAuth();
 
   const [polls, setPolls] = useState<Poll[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [question, setQuestion] = useState("");
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchPolls = async () => {
+  const fetchPolls = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setRefreshing(true);
     try {
-      const res = await fetch(API_URL);
-      const data = await res.json();
+      const res = await fetch(`${API_URL}?t=${Date.now()}`, {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const data = await parseJsonSafe(res);
       if (Array.isArray(data)) setPolls(data);
     } catch (err) {
       console.error("Failed to fetch polls:", err);
+    } finally {
+      if (showSpinner) setRefreshing(false);
     }
-  };
+  }, []);
+
+  // Fetch on tab focus + auto-refresh every 15s while screen is active
+  useFocusEffect(
+    useCallback(() => {
+      fetchPolls();
+      const interval = setInterval(() => {
+        fetchPolls();
+      }, 15000);
+      return () => clearInterval(interval);
+    }, [fetchPolls]),
+  );
 
   useEffect(() => {
     fetchPolls();
-  }, []);
+  }, [fetchPolls]);
 
   const updateOptionText = (index: number, value: string) => {
     const next = [...options];
@@ -102,13 +134,13 @@ export default function PollsScreen() {
           options: cleanOptions,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to create poll");
+      const created = await parseJsonSafe(res);
+      if (!res.ok) throw new Error(created.error || "Failed to create poll");
 
       setQuestion("");
       setDescription("");
       setOptions(["Yes", "No"]);
-      fetchPolls();
+      setPolls((prev) => [created, ...prev]);
     } catch (err: any) {
       Alert.alert("Error", err.message);
     } finally {
@@ -143,14 +175,21 @@ export default function PollsScreen() {
         },
         body: JSON.stringify({ optionId }),
       });
-      const data = await res.json();
+      const updatedPoll = await parseJsonSafe(res);
       if (!res.ok) {
-        Alert.alert("Vote Failed", data.error || "Could not record vote.");
+        Alert.alert(
+          "Vote Failed",
+          updatedPoll.error || "Could not record vote.",
+        );
         return;
       }
-      fetchPolls();
-    } catch (err) {
-      console.error("Vote network error:", err);
+
+      // Immediately reflect the updated vote counts in UI
+      setPolls((prev) =>
+        prev.map((p) => (p._id === updatedPoll._id ? updatedPoll : p)),
+      );
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Could not record vote.");
     }
   };
 
@@ -163,15 +202,63 @@ export default function PollsScreen() {
           "x-admin-pin": adminPin,
         },
       });
-      if (res.ok) fetchPolls();
-    } catch (err) {
-      console.error(err);
+      const updatedPoll = await parseJsonSafe(res);
+      if (!res.ok) {
+        Alert.alert("Error", updatedPoll.error || "Failed to update poll.");
+        return;
+      }
+      setPolls((prev) =>
+        prev.map((p) => (p._id === updatedPoll._id ? updatedPoll : p)),
+      );
+    } catch (err: any) {
+      Alert.alert("Error", err.message);
     }
+  };
+
+  const handleDeletePoll = (poll: Poll) => {
+    Alert.alert(
+      "Delete Poll?",
+      `Are you sure you want to delete "${poll.question}"? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const res = await fetch(`${API_URL}/${poll._id}`, {
+                method: "DELETE",
+                headers: {
+                  "x-admin-pin": adminPin,
+                },
+              });
+              const data = await parseJsonSafe(res);
+              if (!res.ok) {
+                Alert.alert("Error", data.error || "Failed to delete poll.");
+                return;
+              }
+              setPolls((prev) => prev.filter((p) => p._id !== poll._id));
+            } catch (err: any) {
+              Alert.alert("Error", err.message);
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
     <SafeAreaView style={sharedStyles.screenContainer}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 40 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchPolls(true)}
+            colors={[colors.accent]}
+          />
+        }
+      >
         <Text style={styles.header}>Society Polls</Text>
 
         {isAdmin && (
@@ -354,14 +441,28 @@ export default function PollsScreen() {
                   </View>
 
                   {isAdmin && (
-                    <TouchableOpacity
-                      style={styles.adminCloseBtn}
-                      onPress={() => handleToggleClose(item._id)}
-                    >
-                      <Text style={styles.adminCloseText}>
-                        {item.isClosed ? "Reopen Poll" : "Close Voting"}
-                      </Text>
-                    </TouchableOpacity>
+                    <View style={styles.adminActionRow}>
+                      <TouchableOpacity
+                        style={styles.adminCloseBtn}
+                        onPress={() => handleToggleClose(item._id)}
+                      >
+                        <Text style={styles.adminCloseText}>
+                          {item.isClosed ? "Reopen Poll" : "Close Voting"}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.adminDeleteBtn}
+                        onPress={() => handleDeletePoll(item)}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={15}
+                          color={colors.danger}
+                        />
+                        <Text style={styles.adminDeleteText}>Delete</Text>
+                      </TouchableOpacity>
+                    </View>
                   )}
                 </View>
               );
@@ -516,10 +617,15 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.textSecondary,
   },
-  adminCloseBtn: {
+  adminActionRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 10,
     marginTop: spacing.md,
-    alignSelf: "flex-end",
-    paddingVertical: 6,
+  },
+  adminCloseBtn: {
+    paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: radius.sm,
     backgroundColor: colors.bg,
@@ -528,5 +634,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: colors.textSecondary,
+  },
+  adminDeleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: radius.sm,
+    backgroundColor: "#fee2e2",
+  },
+  adminDeleteText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.danger,
   },
 });
