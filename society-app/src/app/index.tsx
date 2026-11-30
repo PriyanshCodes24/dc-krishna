@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -16,8 +16,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppInput } from "../components/AppInput";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
-import { colors, spacing, radius, sharedStyles } from "../theme";
+import { ThemeColors, spacing, radius } from "../theme";
 
 const API_URL = `${API_BASE_URL}/plots`;
 
@@ -34,6 +35,9 @@ interface Plot {
 }
 
 export default function PlotDirectoryScreen() {
+  const { colors, sharedStyles } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [plots, setPlots] = useState<Plot[]>([]);
   const [loading, setLoading] = useState(true);
   const [wakingUp, setWakingUp] = useState(false);
@@ -142,7 +146,7 @@ export default function PlotDirectoryScreen() {
   if (loading && plots.length === 0) {
     return (
       <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={colors.accent} />
         <Text style={styles.loadingTitle}>
           {wakingUp ? "Waking up society server..." : "Loading plots..."}
         </Text>
@@ -274,7 +278,7 @@ export default function PlotDirectoryScreen() {
                 onChangeText={setPlotNo}
               />
 
-              <Text style={sharedStyles.label}>Plot Status:</Text>
+              <Text style={styles.label}>Plot Status:</Text>
               <View style={styles.statusSelector}>
                 {(
                   [
@@ -295,9 +299,7 @@ export default function PlotDirectoryScreen() {
                     <Text
                       style={{
                         color:
-                          plotStatus === st
-                            ? colors.card
-                            : colors.textSecondary,
+                          plotStatus === st ? "#ffffff" : colors.textSecondary,
                         fontSize: 12,
                         fontWeight: "600",
                       }}
@@ -358,198 +360,211 @@ export default function PlotDirectoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginVertical: spacing.md,
-  },
-  header: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  addBtn: {
-    backgroundColor: colors.accent,
-    paddingHorizontal: 14,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-  },
-  addBtnText: {
-    color: colors.card,
-    fontWeight: "600",
-  },
-  search: {
-    backgroundColor: colors.card,
-    marginBottom: spacing.md,
-  },
-  filterRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  pill: {
-    backgroundColor: "#e5e7eb",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: radius.full,
-  },
-  pillActive: {
-    backgroundColor: colors.primary,
-  },
-  pillText: {
-    color: colors.textSecondary,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  pillTextActive: {
-    color: colors.card,
-  },
-  cardTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: spacing.xs,
-  },
-  plotBadge: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.primary,
-  },
-  statusBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.sm,
-  },
-  openBadge: {
-    backgroundColor: colors.warningLight,
-  },
-  occBadge: {
-    backgroundColor: colors.successLight,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  name: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  subText: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  callBtn: {
-    flex: 1,
-    backgroundColor: colors.accent,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-  },
-  waBtn: {
-    flex: 1,
-    backgroundColor: colors.success,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-  },
-  actionText: {
-    color: colors.card,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-  },
-  modalBox: {
-    width: "100%",
-    maxWidth: 420,
-    maxHeight: "85%",
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: 20,
-    elevation: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  statusSelector: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: spacing.md,
-  },
-  statusOption: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.md,
-  },
-  statusOptionActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  modalButtons: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: spacing.md,
-    marginTop: spacing.sm,
-  },
-  cancelBtn: {
-    padding: 10,
-  },
-  cancelText: {
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-  saveBtn: {
-    backgroundColor: colors.accent,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: radius.md,
-  },
-  saveBtnText: {
-    color: colors.card,
-    fontWeight: "600",
-  },
-  center: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: spacing.xl,
-  },
-  loadingTitle: {
-    marginTop: spacing.md,
-    fontSize: 16,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  loadingSub: {
-    marginTop: 6,
-    fontSize: 13,
-    color: colors.muted,
-    textAlign: "center",
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginVertical: spacing.md,
+    },
+    header: {
+      fontSize: 22,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    label: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: spacing.xs,
+    },
+    addBtn: {
+      backgroundColor: colors.accent,
+      paddingHorizontal: 14,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+    },
+    addBtnText: {
+      color: "#ffffff",
+      fontWeight: "600",
+    },
+    search: {
+      backgroundColor: colors.card,
+      marginBottom: spacing.md,
+    },
+    filterRow: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    pill: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      borderRadius: radius.full,
+    },
+    pillActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    pillText: {
+      color: colors.textSecondary,
+      fontWeight: "600",
+      fontSize: 13,
+    },
+    pillTextActive: {
+      color: "#ffffff",
+    },
+    cardTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: spacing.xs,
+    },
+    plotBadge: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: colors.primary,
+    },
+    statusBadge: {
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+    },
+    openBadge: {
+      backgroundColor: colors.warningLight,
+    },
+    occBadge: {
+      backgroundColor: colors.successLight,
+    },
+    statusText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    name: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    subText: {
+      fontSize: 14,
+      color: colors.muted,
+      marginTop: 2,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: spacing.md,
+      marginTop: spacing.md,
+    },
+    callBtn: {
+      flex: 1,
+      backgroundColor: colors.accent,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      alignItems: "center",
+    },
+    waBtn: {
+      flex: 1,
+      backgroundColor: colors.success,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      alignItems: "center",
+    },
+    actionText: {
+      color: "#ffffff",
+      fontWeight: "600",
+      fontSize: 13,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(15, 23, 42, 0.55)",
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 20,
+    },
+    modalBox: {
+      width: "100%",
+      maxWidth: 420,
+      maxHeight: "85%",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      padding: 20,
+      elevation: 8,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    statusSelector: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      marginBottom: spacing.md,
+    },
+    statusOption: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.inputBg,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.md,
+    },
+    statusOptionActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    modalButtons: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      gap: spacing.md,
+      marginTop: spacing.sm,
+    },
+    cancelBtn: {
+      padding: 10,
+    },
+    cancelText: {
+      color: colors.textSecondary,
+      fontWeight: "600",
+    },
+    saveBtn: {
+      backgroundColor: colors.accent,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: radius.md,
+    },
+    saveBtnText: {
+      color: "#ffffff",
+      fontWeight: "600",
+    },
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: spacing.xl,
+    },
+    loadingTitle: {
+      marginTop: spacing.md,
+      fontSize: 16,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    loadingSub: {
+      marginTop: 6,
+      fontSize: 13,
+      color: colors.muted,
+      textAlign: "center",
+    },
+  });

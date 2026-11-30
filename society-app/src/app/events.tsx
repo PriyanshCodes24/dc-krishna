@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -15,8 +15,9 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { scheduleEventReminder } from "../services/reminders";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
-import { colors, spacing, radius, sharedStyles } from "../theme";
+import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput } from "../components/AppInput";
 
 const API_URL = `${API_BASE_URL}/events`;
@@ -32,6 +33,9 @@ interface SocietyEvent {
 }
 
 export default function EventsScreen() {
+  const { colors, sharedStyles } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [events, setEvents] = useState<SocietyEvent[]>([]);
   const [title, setTitle] = useState("");
   const [type, setType] = useState<"Meeting" | "Event">("Meeting");
@@ -184,14 +188,14 @@ export default function EventsScreen() {
               ))}
             </View>
 
-            <Text style={sharedStyles.label}>Title</Text>
+            <Text style={styles.label}>Title</Text>
             <AppInput
               placeholder="e.g. Monthly Committee Meeting"
               value={title}
               onChangeText={setTitle}
             />
 
-            <Text style={sharedStyles.label}>Agenda / Description</Text>
+            <Text style={styles.label}>Agenda / Description</Text>
             <AppInput
               placeholder="e.g. Discuss water tank cleaning & security"
               value={description}
@@ -199,14 +203,14 @@ export default function EventsScreen() {
               multiline
             />
 
-            <Text style={sharedStyles.label}>Venue</Text>
+            <Text style={styles.label}>Venue</Text>
             <AppInput
               placeholder="e.g. Society Common Plot"
               value={venue}
               onChangeText={setVenue}
             />
 
-            <Text style={sharedStyles.label}>Date & Time</Text>
+            <Text style={styles.label}>Date & Time</Text>
             <View style={styles.row}>
               <TouchableOpacity
                 style={styles.pickerBtn}
@@ -312,7 +316,7 @@ export default function EventsScreen() {
                   >
                     <Text
                       style={{
-                        color: isAttending ? colors.card : colors.primary,
+                        color: isAttending ? "#ffffff" : colors.primary,
                         fontWeight: "600",
                       }}
                     >
@@ -344,115 +348,125 @@ export default function EventsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    fontSize: 22,
-    fontWeight: "700",
-    marginVertical: spacing.md,
-    color: colors.text,
-  },
-  row: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  pill: {
-    flex: 1,
-    backgroundColor: "#e5e7eb",
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-  },
-  pillActive: {
-    backgroundColor: colors.primary,
-  },
-  pillText: {
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  pillTextActive: {
-    color: colors.card,
-  },
-  pickerBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingVertical: 11,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.inputBg,
-    alignItems: "center",
-  },
-  pickerText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: spacing.xs,
-  },
-  badge: {
-    backgroundColor: colors.primaryLight,
-    color: colors.primary,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  dateText: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  eventTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  venue: {
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  desc: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  attendingText: {
-    fontSize: 12,
-    color: colors.success,
-    fontWeight: "600",
-    marginTop: spacing.sm,
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  rsvpBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-  },
-  rsvpBtnActive: {
-    backgroundColor: colors.primary,
-  },
-  remindBtn: {
-    flex: 1,
-    backgroundColor: colors.warningLight,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-  },
-  remindText: {
-    color: colors.warning,
-    fontWeight: "600",
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    header: {
+      fontSize: 22,
+      fontWeight: "700",
+      marginVertical: spacing.md,
+      color: colors.text,
+    },
+    label: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: spacing.xs,
+    },
+    row: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    pill: {
+      flex: 1,
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      alignItems: "center",
+    },
+    pillActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    pillText: {
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    pillTextActive: {
+      color: "#ffffff",
+    },
+    pickerBtn: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingVertical: 11,
+      paddingHorizontal: spacing.md,
+      backgroundColor: colors.inputBg,
+      alignItems: "center",
+    },
+    pickerText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    cardHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: spacing.xs,
+    },
+    badge: {
+      backgroundColor: colors.primaryLight,
+      color: colors.primary,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 2,
+      borderRadius: radius.sm,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    dateText: {
+      color: colors.muted,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+    eventTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    venue: {
+      fontSize: 13,
+      color: colors.muted,
+      marginTop: 2,
+    },
+    desc: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      marginTop: spacing.xs,
+    },
+    attendingText: {
+      fontSize: 12,
+      color: colors.success,
+      fontWeight: "600",
+      marginTop: spacing.sm,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: spacing.md,
+      marginTop: spacing.md,
+    },
+    rsvpBtn: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      alignItems: "center",
+    },
+    rsvpBtnActive: {
+      backgroundColor: colors.primary,
+    },
+    remindBtn: {
+      flex: 1,
+      backgroundColor: colors.warningLight,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      alignItems: "center",
+    },
+    remindText: {
+      color: colors.warning,
+      fontWeight: "600",
+    },
+  });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -17,8 +17,9 @@ import {
   ReceiptData,
 } from "../services/pdfReceipt";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { AppInput } from "../components/AppInput";
-import { colors, spacing, radius, sharedStyles } from "../theme";
+import { ThemeColors, spacing, radius } from "../theme";
 import { API_BASE_URL } from "../config/api";
 
 const API_URL = `${API_BASE_URL}/receipts`;
@@ -40,6 +41,9 @@ interface Receipt extends ReceiptData {
 
 export default function ReceiptsScreen() {
   const { isAdmin, adminPin } = useAuth();
+  const { colors, sharedStyles } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [plotNo, setPlotNo] = useState("");
   const [payerName, setPayerName] = useState("");
@@ -206,7 +210,7 @@ export default function ReceiptsScreen() {
                         style={{
                           color:
                             paymentMode === mode
-                              ? colors.card
+                              ? "#ffffff"
                               : colors.textSecondary,
                           fontSize: 12,
                           fontWeight: "600",
@@ -268,7 +272,7 @@ export default function ReceiptsScreen() {
                   <Ionicons
                     name="download-outline"
                     size={16}
-                    color={colors.card}
+                    color="#ffffff"
                   />
                   <Text style={styles.downloadText}>Download PDF</Text>
                 </TouchableOpacity>
@@ -357,167 +361,171 @@ export default function ReceiptsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    fontSize: 22,
-    fontWeight: "700",
-    marginVertical: spacing.md,
-    color: colors.text,
-  },
-  subHeader: {
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    color: colors.text,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
-    marginBottom: spacing.xs,
-  },
-  dropdownBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    backgroundColor: colors.card,
-    marginBottom: spacing.md,
-  },
-  dropdownText: {
-    fontSize: 15,
-    color: colors.text,
-    fontWeight: "500",
-  },
-  row: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  modeBtn: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.md,
-  },
-  modeBtnActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  submitBtn: {
-    backgroundColor: colors.success,
-    marginTop: spacing.xs,
-  },
-  cardRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  rcpNo: {
-    fontWeight: "700",
-    color: colors.primary,
-    fontSize: 14,
-  },
-  amount: {
-    fontWeight: "800",
-    color: colors.success,
-    fontSize: 16,
-  },
-  payer: {
-    fontWeight: "600",
-    color: colors.text,
-    marginTop: 2,
-  },
-  meta: {
-    color: colors.muted,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  cardActions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  downloadBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: colors.primary,
-    paddingVertical: 9,
-    borderRadius: radius.md,
-  },
-  downloadText: {
-    color: colors.card,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  shareBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: colors.primaryLight,
-    paddingVertical: 9,
-    borderRadius: radius.md,
-  },
-  shareText: {
-    color: colors.primary,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-  },
-  modalBox: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    elevation: 6,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingBottom: spacing.sm,
-    marginBottom: spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  optionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
-  },
-  optionItemActive: {
-    backgroundColor: colors.primaryLight,
-  },
-  optionText: {
-    fontSize: 15,
-    color: colors.text,
-  },
-  optionTextActive: {
-    fontWeight: "700",
-    color: colors.primary,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    header: {
+      fontSize: 22,
+      fontWeight: "700",
+      marginVertical: spacing.md,
+      color: colors.text,
+    },
+    subHeader: {
+      fontSize: 18,
+      fontWeight: "700",
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+      color: colors.text,
+    },
+    label: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: spacing.xs,
+    },
+    dropdownBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      backgroundColor: colors.inputBg,
+      marginBottom: spacing.md,
+    },
+    dropdownText: {
+      fontSize: 15,
+      color: colors.text,
+      fontWeight: "500",
+    },
+    row: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    modeBtn: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.inputBg,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.md,
+    },
+    modeBtnActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    submitBtn: {
+      backgroundColor: colors.success,
+      marginTop: spacing.xs,
+    },
+    cardRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    rcpNo: {
+      fontWeight: "700",
+      color: colors.primary,
+      fontSize: 14,
+    },
+    amount: {
+      fontWeight: "800",
+      color: colors.success,
+      fontSize: 16,
+    },
+    payer: {
+      fontWeight: "600",
+      color: colors.text,
+      marginTop: 2,
+    },
+    meta: {
+      color: colors.muted,
+      fontSize: 13,
+      marginTop: 2,
+    },
+    cardActions: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginTop: spacing.md,
+    },
+    downloadBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingVertical: 9,
+      borderRadius: radius.md,
+    },
+    downloadText: {
+      color: "#ffffff",
+      fontWeight: "600",
+      fontSize: 13,
+    },
+    shareBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: colors.primaryLight,
+      paddingVertical: 9,
+      borderRadius: radius.md,
+    },
+    shareText: {
+      color: colors.primary,
+      fontWeight: "600",
+      fontSize: 13,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+    },
+    modalBox: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      elevation: 6,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingBottom: spacing.sm,
+      marginBottom: spacing.xs,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    optionItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 12,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.md,
+    },
+    optionItemActive: {
+      backgroundColor: colors.primaryLight,
+    },
+    optionText: {
+      fontSize: 15,
+      color: colors.text,
+    },
+    optionTextActive: {
+      fontWeight: "700",
+      color: colors.primary,
+    },
+  });

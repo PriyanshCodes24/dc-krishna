@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -13,8 +13,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
-import { colors, spacing, radius, sharedStyles } from "../theme";
+import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput } from "../components/AppInput";
 
 const API_URL = `${API_BASE_URL}/polls`;
@@ -56,6 +57,8 @@ export default function PollsScreen() {
     residentToken,
     openLoginModal,
   } = useAuth();
+  const { colors, sharedStyles } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [polls, setPolls] = useState<Poll[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -256,6 +259,7 @@ export default function PollsScreen() {
             refreshing={refreshing}
             onRefresh={() => fetchPolls(true)}
             colors={[colors.accent]}
+            tintColor={colors.accent}
           />
         }
       >
@@ -265,21 +269,21 @@ export default function PollsScreen() {
           <View style={sharedStyles.card}>
             <Text style={styles.sectionTitle}>Create New Poll</Text>
 
-            <Text style={sharedStyles.label}>Question</Text>
+            <Text style={styles.label}>Question</Text>
             <AppInput
               placeholder="e.g. Install solar lights near Gate 2?"
               value={question}
               onChangeText={setQuestion}
             />
 
-            <Text style={sharedStyles.label}>Extra Details (Optional)</Text>
+            <Text style={styles.label}>Extra Details (Optional)</Text>
             <AppInput
               placeholder="e.g. Estimated cost ₹15,000 from maintenance fund"
               value={description}
               onChangeText={setDescription}
             />
 
-            <Text style={sharedStyles.label}>Choices</Text>
+            <Text style={styles.label}>Choices</Text>
             {options.map((opt, idx) => (
               <View key={idx} style={styles.optionInputRow}>
                 <View style={{ flex: 1 }}>
@@ -474,179 +478,188 @@ export default function PollsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    fontSize: 22,
-    fontWeight: "700",
-    marginVertical: spacing.md,
-    color: colors.text,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  optionInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  removeOptBtn: {
-    padding: 8,
-    marginBottom: 10,
-  },
-  addOptBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 6,
-    marginBottom: spacing.md,
-  },
-  addOptText: {
-    color: colors.accent,
-    fontWeight: "600",
-    fontSize: 14,
-  },
-  emptyText: {
-    fontSize: 15,
-    color: colors.muted,
-    textAlign: "center",
-    paddingVertical: 12,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: spacing.xs,
-  },
-  statusBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.sm,
-  },
-  badgeOpen: {
-    backgroundColor: "#dcfce7",
-  },
-  badgeClosed: {
-    backgroundColor: "#e5e7eb",
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  statusTextOpen: {
-    color: colors.success,
-  },
-  statusTextClosed: {
-    color: colors.textSecondary,
-  },
-  totalVotes: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.muted,
-  },
-  questionText: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.text,
-    marginTop: 4,
-  },
-  descText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginTop: 4,
-    lineHeight: 20,
-  },
-  optionsList: {
-    marginTop: spacing.md,
-    gap: 10,
-  },
-  optionCard: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    overflow: "hidden",
-    backgroundColor: colors.card,
-    position: "relative",
-  },
-  optionCardSelected: {
-    borderColor: colors.success,
-  },
-  progressFill: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: "#f1f5f9",
-  },
-  progressFillSelected: {
-    backgroundColor: "#dcfce7",
-  },
-  optionContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    gap: 10,
-  },
-  optionLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-  },
-  optionLabel: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  optionLabelSelected: {
-    fontWeight: "700",
-    color: colors.text,
-  },
-  myPlotTag: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.success,
-    marginTop: 2,
-  },
-  voteStat: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.textSecondary,
-  },
-  adminActionRow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: 10,
-    marginTop: spacing.md,
-  },
-  adminCloseBtn: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: radius.sm,
-    backgroundColor: colors.bg,
-  },
-  adminCloseText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  adminDeleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: radius.sm,
-    backgroundColor: "#fee2e2",
-  },
-  adminDeleteText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.danger,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    header: {
+      fontSize: 22,
+      fontWeight: "700",
+      marginVertical: spacing.md,
+      color: colors.text,
+    },
+    sectionTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    label: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: spacing.xs,
+    },
+    optionInputRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    removeOptBtn: {
+      padding: 8,
+      marginBottom: 10,
+    },
+    addOptBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingVertical: 6,
+      marginBottom: spacing.md,
+    },
+    addOptText: {
+      color: colors.accent,
+      fontWeight: "600",
+      fontSize: 14,
+    },
+    emptyText: {
+      fontSize: 15,
+      color: colors.muted,
+      textAlign: "center",
+      paddingVertical: 12,
+    },
+    cardHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: spacing.xs,
+    },
+    statusBadge: {
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+    },
+    badgeOpen: {
+      backgroundColor: colors.successLight,
+    },
+    badgeClosed: {
+      backgroundColor: colors.border,
+    },
+    statusText: {
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    statusTextOpen: {
+      color: colors.success,
+    },
+    statusTextClosed: {
+      color: colors.textSecondary,
+    },
+    totalVotes: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    questionText: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: 4,
+    },
+    descText: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      marginTop: 4,
+      lineHeight: 20,
+    },
+    optionsList: {
+      marginTop: spacing.md,
+      gap: 10,
+    },
+    optionCard: {
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      overflow: "hidden",
+      backgroundColor: colors.card,
+      position: "relative",
+    },
+    optionCardSelected: {
+      borderColor: colors.success,
+    },
+    progressFill: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: colors.inputBg,
+    },
+    progressFillSelected: {
+      backgroundColor: colors.successLight,
+    },
+    optionContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 13,
+      paddingHorizontal: 14,
+      gap: 10,
+    },
+    optionLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      flex: 1,
+    },
+    optionLabel: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    optionLabelSelected: {
+      fontWeight: "700",
+      color: colors.text,
+    },
+    myPlotTag: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.success,
+      marginTop: 2,
+    },
+    voteStat: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.textSecondary,
+    },
+    adminActionRow: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      alignItems: "center",
+      gap: 10,
+      marginTop: spacing.md,
+    },
+    adminCloseBtn: {
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: radius.sm,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    adminCloseText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    adminDeleteBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: radius.sm,
+      backgroundColor: colors.dangerLight,
+    },
+    adminDeleteText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
+    },
+  });

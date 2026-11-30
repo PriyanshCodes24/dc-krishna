@@ -10,11 +10,13 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+import { ThemeProvider, useTheme } from "../context/ThemeContext";
 import { AppInput } from "../components/AppInput";
 import { PlotLoginModal } from "../components/PlotLoginModal";
-import { colors, spacing, radius } from "../theme";
+import { spacing, radius } from "../theme";
 
 function AppTabs() {
   const {
@@ -25,6 +27,8 @@ function AppTabs() {
     residentPlotNo,
     openLoginModal,
   } = useAuth();
+  const { isDark, colors, toggleTheme } = useTheme();
+
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [checking, setChecking] = useState(false);
@@ -54,17 +58,45 @@ function AppTabs() {
   };
 
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar style={isDark ? "light" : "dark"} />
+
       <Tabs
+        key={isDark ? "dark" : "light"}
         screenOptions={{
+          sceneStyle: { backgroundColor: colors.background },
+          headerStyle: { backgroundColor: colors.card },
+          headerShadowVisible: false,
+          headerTitleStyle: { color: colors.text, fontWeight: "700" },
+          tabBarStyle: {
+            backgroundColor: colors.card,
+            borderTopColor: colors.border,
+          },
           tabBarActiveTintColor: colors.accent,
+          tabBarInactiveTintColor: colors.muted,
           headerRight: () => (
             <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={toggleTheme}
+                accessibilityLabel="Toggle dark or light mode"
+                style={[styles.themeBtn, { backgroundColor: colors.background }]}
+              >
+                <Ionicons
+                  name={isDark ? "sunny" : "moon"}
+                  size={15}
+                  color={isDark ? "#fbbf24" : colors.primary}
+                />
+              </TouchableOpacity>
+
               <TouchableOpacity
                 onPress={openLoginModal}
                 style={[
                   styles.pillBtn,
-                  isResidentLoggedIn && styles.plotPillActive,
+                  { backgroundColor: colors.background },
+                  isResidentLoggedIn && {
+                    borderWidth: 1,
+                    borderColor: colors.accent,
+                  },
                 ]}
               >
                 <Ionicons
@@ -75,7 +107,10 @@ function AppTabs() {
                 <Text
                   style={[
                     styles.pillText,
-                    isResidentLoggedIn && styles.plotTextActive,
+                    {
+                      color: isResidentLoggedIn ? colors.accent : colors.muted,
+                      fontWeight: isResidentLoggedIn ? "700" : "600",
+                    },
                   ]}
                 >
                   {isResidentLoggedIn ? residentPlotNo : "Login"}
@@ -84,7 +119,7 @@ function AppTabs() {
 
               <TouchableOpacity
                 onPress={handleTogglePress}
-                style={styles.pillBtn}
+                style={[styles.pillBtn, { backgroundColor: colors.background }]}
               >
                 <Ionicons
                   name={isAdmin ? "lock-open" : "lock-closed"}
@@ -92,7 +127,10 @@ function AppTabs() {
                   color={isAdmin ? colors.success : colors.muted}
                 />
                 <Text
-                  style={[styles.pillText, isAdmin && styles.adminTextActive]}
+                  style={[
+                    styles.pillText,
+                    { color: isAdmin ? colors.success : colors.muted },
+                  ]}
                 >
                   {isAdmin ? "Admin" : "PIN"}
                 </Text>
@@ -167,9 +205,20 @@ function AppTabs() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.overlay}
         >
-          <View style={styles.card}>
-            <Text style={styles.title}>Committee Admin Access</Text>
-            <Text style={styles.subtitle}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.card,
+                borderWidth: 1,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.title, { color: colors.text }]}>
+              Committee Admin Access
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.muted }]}>
               Enter the society PIN to add plots, create events, or issue
               receipts.
             </Text>
@@ -188,10 +237,14 @@ function AppTabs() {
                 style={styles.cancelBtn}
                 onPress={() => setPinModalVisible(false)}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text
+                  style={[styles.cancelText, { color: colors.textSecondary }]}
+                >
+                  Cancel
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.unlockBtn}
+                style={[styles.unlockBtn, { backgroundColor: colors.accent }]}
                 onPress={handleUnlock}
                 disabled={checking}
               >
@@ -203,15 +256,17 @@ function AppTabs() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </>
+    </View>
   );
 }
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <AppTabs />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppTabs />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
@@ -219,8 +274,15 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     marginRight: 12,
+  },
+  themeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
   },
   pillBtn: {
     flexDirection: "row",
@@ -229,23 +291,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.full,
-    backgroundColor: colors.bg,
-  },
-  plotPillActive: {
-    borderWidth: 1,
-    borderColor: colors.accent,
   },
   pillText: {
     fontSize: 12,
     fontWeight: "600",
-    color: colors.muted,
-  },
-  plotTextActive: {
-    color: colors.accent,
-    fontWeight: "700",
-  },
-  adminTextActive: {
-    color: colors.success,
   },
   overlay: {
     flex: 1,
@@ -257,19 +306,16 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 380,
-    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: 20,
   },
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: colors.text,
     marginBottom: spacing.xs,
   },
   subtitle: {
     fontSize: 13,
-    color: colors.muted,
     marginBottom: 14,
   },
   row: {
@@ -283,17 +329,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   cancelText: {
-    color: colors.textSecondary,
     fontWeight: "600",
   },
   unlockBtn: {
-    backgroundColor: colors.accent,
     paddingVertical: 10,
     paddingHorizontal: 18,
     borderRadius: radius.md,
   },
   unlockText: {
-    color: colors.card,
+    color: "#ffffff",
     fontWeight: "600",
   },
 });
