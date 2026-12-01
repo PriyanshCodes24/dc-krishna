@@ -1,341 +1,214 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
-  FlatList,
   StyleSheet,
-  Modal,
-  Linking,
   Alert,
   ScrollView,
+  RefreshControl,
+  Modal,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
-  RefreshControl,
-  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { AppInput } from "../components/AppInput";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
+import { AppInput } from "../components/AppInput";
 
 const API_URL = `${API_BASE_URL}/plots`;
 
-type PlotStatus =
-  | "Occupied - Owner"
-  | "Occupied - Tenant"
-  | "Vacant House"
-  | "Open Plot";
+const STATUS_OPTIONS = ["Owner Occupied", "Tenant", "Vacant"] as const;
+type PlotStatus = (typeof STATUS_OPTIONS)[number];
 
 interface Plot {
   _id: string;
   plotNo: string;
-  plotStatus: PlotStatus;
-  owner: { name: string; phone: string; city?: string };
-  tenant?: { name: string; phone: string };
+  ownerName: string;
+  phone: string;
+  residentName?: string;
+  status: PlotStatus;
+  vehicles?: string;
 }
 
-const PLOT_STATUS_OPTIONS: {
-  value: PlotStatus;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}[] = [
-  { value: "Occupied - Owner", label: "Owner Occupied", icon: "home" },
-  { value: "Occupied - Tenant", label: "Tenant Occupied", icon: "people" },
-  { value: "Vacant House", label: "Vacant House", icon: "key-outline" },
-  { value: "Open Plot", label: "Open Plot", icon: "map-outline" },
-];
-
-const parsePlotOrder = (plotNo: string) => {
-  const clean = plotNo.trim().toUpperCase();
-  const match = clean.match(/^([A-Z]+)-?(\d+)$/);
-  if (!match) return { prefix: clean, num: 0 };
-  return { prefix: match[1], num: Number(match[2]) };
+const parseJsonSafe = async (res: Response) => {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      "Server is waking up or unavailable. Please try again in a few seconds."
+    );
+  }
 };
 
-export default function PlotDirectoryScreen() {
+export default function PlotsScreen() {
+  const { isAdmin, adminPin } = useAuth();
   const { colors, sharedStyles } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [plots, setPlots] = useState<Plot[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [wakingUp, setWakingUp] = useState(false);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "OCCUPIED" | "OPEN">(
-    "ALL",
-  );
+
+  // Add / Edit Modal State
   const [modalVisible, setModalVisible] = useState(false);
-  const [savingPlot, setSavingPlot] = useState(false);
-  const { isAdmin, adminPin } = useAuth();
-
-  // Form states
+  const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
   const [plotNo, setPlotNo] = useState("");
-  const [plotStatus, setPlotStatus] = useState<PlotStatus>("Occupied - Owner");
   const [ownerName, setOwnerName] = useState("");
-  const [ownerPhone, setOwnerPhone] = useState("");
-  const [tenantName, setTenantName] = useState("");
-  const [tenantPhone, setTenantPhone] = useState("");
+  const [phone, setPhone] = useState("");
+  const [residentName, setResidentName] = useState("");
+  const [status, setStatus] = useState<PlotStatus>("Owner Occupied");
+  const [vehicles, setVehicles] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const resetForm = () => {
-    setPlotNo("");
-    setPlotStatus("Occupied - Owner");
-    setOwnerName("");
-    setOwnerPhone("");
-    setTenantName("");
-    setTenantPhone("");
-  };
-
-  const closeModal = () => {
-    if (savingPlot) return;
-    setModalVisible(false);
-    resetForm();
-  };
-
-  const fetchPlots = useCallback(async (isPullRefresh = false) => {
-    if (isPullRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setWakingUp(false);
-
-    const slowTimer = setTimeout(() => setWakingUp(true), 3000);
-
+  const fetchPlots = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setRefreshing(true);
     try {
-      const response = await fetch(`${API_URL}?t=${Date.now()}`);
-      const rawText = await response.text();
-
-      if (!response.ok) {
-        console.warn(
-          `Server waking up or error (${response.status}):`,
-          rawText.slice(0, 120),
-        );
-        return;
-      }
-
-      const data: Plot[] = JSON.parse(rawText);
-      const sorted = [...data].sort((a, b) => {
-        const pa = parsePlotOrder(a.plotNo);
-        const pb = parsePlotOrder(b.plotNo);
-        if (pa.prefix !== pb.prefix) return pa.prefix.localeCompare(pb.prefix);
-        return pa.num - pb.num;
+      const res = await fetch(`${API_URL}?t=${Date.now()}`, {
+        headers: { "Cache-Control": "no-cache" },
       });
-      setPlots(sorted);
-    } catch (error) {
-      console.error("Error fetching plots:", error);
+      const data = await parseJsonSafe(res);
+      if (Array.isArray(data)) {
+        setPlots(data.filter((p) => p && p._id));
+      }
+    } catch (err: any) {
+      console.warn("Plots fetch skipped:", err.message);
     } finally {
-      clearTimeout(slowTimer);
-      setLoading(false);
-      setRefreshing(false);
-      setWakingUp(false);
+      if (showSpinner) setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchPlots();
-  }, [fetchPlots]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchPlots();
+    }, [fetchPlots])
+  );
 
-  const handleAddPlot = async () => {
-    const cleanPlot = plotNo.trim().toUpperCase();
-    const cleanOwnerName = ownerName.trim();
-    const cleanOwnerPhone = ownerPhone.replace(/\D/g, "");
-    const cleanTenantName = tenantName.trim();
-    const cleanTenantPhone = tenantPhone.replace(/\D/g, "");
+  const openAddModal = () => {
+    setEditingPlotId(null);
+    setPlotNo("");
+    setOwnerName("");
+    setPhone("");
+    setResidentName("");
+    setStatus("Owner Occupied");
+    setVehicles("");
+    setModalVisible(true);
+  };
 
-    if (!cleanPlot || !cleanOwnerName || !cleanOwnerPhone) {
+  const openEditModal = (plot: Plot) => {
+    setEditingPlotId(plot._id);
+    setPlotNo(plot.plotNo || "");
+    setOwnerName(plot.ownerName || "");
+    setPhone(plot.phone || "");
+    setResidentName(plot.residentName || "");
+    setStatus(
+      STATUS_OPTIONS.includes(plot.status) ? plot.status : "Owner Occupied"
+    );
+    setVehicles(
+      Array.isArray(plot.vehicles)
+        ? plot.vehicles.join(", ")
+        : plot.vehicles || ""
+    );
+    setModalVisible(true);
+  };
+
+  const handleSavePlot = async () => {
+    if (!plotNo.trim() || !ownerName.trim() || !phone.trim()) {
       Alert.alert(
         "Missing Info",
-        "Plot Number, Owner Name, and Owner Mobile Number are required.",
+        "Plot No, Owner Name, and Mobile Number are required."
       );
       return;
     }
 
-    if (cleanOwnerPhone.length < 10) {
-      Alert.alert(
-        "Invalid Mobile Number",
-        "Please enter a valid 10-digit Owner mobile number.",
-      );
-      return;
-    }
-
-    if (plotStatus === "Occupied - Tenant") {
-      if (!cleanTenantName || cleanTenantPhone.length < 10) {
-        Alert.alert(
-          "Missing Tenant Info",
-          "Please enter Tenant Name and a valid 10-digit mobile number.",
-        );
-        return;
-      }
-    }
-
-    setSavingPlot(true);
+    setSaving(true);
     try {
-      const res = await fetch(API_URL, {
-        method: "POST",
+      const isEditing = Boolean(editingPlotId);
+      const url = isEditing ? `${API_URL}/${editingPlotId}` : API_URL;
+      const method = isEditing ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
-          plotNo: cleanPlot,
-          plotStatus,
-          owner: { name: cleanOwnerName, phone: cleanOwnerPhone },
-          tenant:
-            plotStatus === "Occupied - Tenant"
-              ? { name: cleanTenantName, phone: cleanTenantPhone }
-              : { name: "", phone: "" },
+          plotNo: plotNo.trim().toUpperCase(),
+          ownerName: ownerName.trim(),
+          phone: phone.trim(),
+          residentName: residentName.trim(),
+          status,
+          vehicles: vehicles.trim(),
         }),
       });
 
-      const rawText = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error("Server is waking up. Please try again in a moment.");
+      const saved = await parseJsonSafe(res);
+      if (!res.ok) {
+        throw new Error(saved.error || "Failed to save plot.");
       }
 
-      if (!res.ok) throw new Error(data.error || "Failed to save plot");
-
       setModalVisible(false);
-      resetForm();
-      fetchPlots();
-      Alert.alert("Plot Added", `Plot ${cleanPlot} has been added to directory.`);
+      await fetchPlots();
     } catch (err: any) {
-      Alert.alert("Could Not Save Plot", err.message || "Please try again.");
+      Alert.alert("Error", err.message);
     } finally {
-      setSavingPlot(false);
+      setSaving(false);
     }
+  };
+
+  const handleDeletePlot = (plot: Plot) => {
+    Alert.alert(
+      "Delete Plot?",
+      `Are you sure you want to delete Plot ${plot.plotNo} (${plot.ownerName})? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const res = await fetch(`${API_URL}/${plot._id}`, {
+                method: "DELETE",
+                headers: {
+                  "x-admin-pin": adminPin,
+                },
+              });
+              const data = await parseJsonSafe(res);
+              if (!res.ok) {
+                throw new Error(data.error || "Failed to delete plot.");
+              }
+              setPlots((prev) => prev.filter((p) => p._id !== plot._id));
+            } catch (err: any) {
+              Alert.alert("Error", err.message);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const filteredPlots = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return plots.filter((p) => {
-      const matchesSearch =
-        !q ||
-        p.plotNo.toLowerCase().includes(q) ||
-        p.owner.name.toLowerCase().includes(q) ||
-        (p.tenant?.name || "").toLowerCase().includes(q) ||
-        p.owner.phone.includes(q);
-
-      const matchesStatus =
-        statusFilter === "ALL" ||
-        (statusFilter === "OPEN" && p.plotStatus === "Open Plot") ||
-        (statusFilter === "OCCUPIED" && p.plotStatus.startsWith("Occupied"));
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [plots, search, statusFilter]);
-
-  const hasActiveFilters = search.trim().length > 0 || statusFilter !== "ALL";
-
-  const resetFilters = () => {
-    setSearch("");
-    setStatusFilter("ALL");
-  };
-
-  if (loading && plots.length === 0) {
-    return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.loadingTitle}>
-          {wakingUp ? "Waking up society server..." : "Loading plots..."}
-        </Text>
-        {wakingUp && (
-          <Text style={styles.loadingSub}>
-            First load after inactivity takes ~30 seconds. Hang tight!
-          </Text>
-        )}
-      </SafeAreaView>
+    if (!q) return plots;
+    return plots.filter(
+      (p) =>
+        p.plotNo?.toLowerCase().includes(q) ||
+        p.ownerName?.toLowerCase().includes(q) ||
+        p.residentName?.toLowerCase().includes(q) ||
+        p.phone?.includes(q)
     );
-  }
+  }, [plots, search]);
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
-      <View style={styles.headerRow}>
-        <View style={styles.titleGroup}>
-          <Text style={styles.header}>Plot Directory</Text>
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>
-              {filteredPlots.length}
-              {filteredPlots.length !== plots.length ? `/${plots.length}` : ""}
-            </Text>
-          </View>
-        </View>
-
-        {isAdmin && (
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => setModalVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="add" size={16} color="#ffffff" />
-            <Text style={styles.addBtnText}>Add Plot</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Search Box with Leading Icon & Clear Button */}
-      <View style={styles.searchWrapper}>
-        <Ionicons
-          name="search-outline"
-          size={18}
-          color={colors.muted}
-          style={styles.searchIcon}
-        />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search plot (e.g. B75) or resident name..."
-          placeholderTextColor={colors.muted}
-          value={search}
-          onChangeText={setSearch}
-          autoCorrect={false}
-        />
-        {search.length > 0 && (
-          <TouchableOpacity
-            onPress={() => setSearch("")}
-            style={styles.clearBtn}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close-circle" size={18} color={colors.muted} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Occupancy Status Filter Pills */}
-      <View style={styles.filterRow}>
-        {(
-          [
-            { key: "ALL", label: "All Plots" },
-            { key: "OCCUPIED", label: "Occupied" },
-            { key: "OPEN", label: "Open Plots" },
-          ] as const
-        ).map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <TouchableOpacity
-              key={item.key}
-              style={[styles.pill, active && styles.pillActive]}
-              onPress={() => setStatusFilter(item.key)}
-            >
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <FlatList
-        data={filteredPlots}
-        keyExtractor={(item) => item._id}
-        contentContainerStyle={{ paddingBottom: 30 }}
-        showsVerticalScrollIndicator={false}
+    <SafeAreaView style={sharedStyles.screenContainer}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 40 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -344,242 +217,186 @@ export default function PlotDirectoryScreen() {
             tintColor={colors.accent}
           />
         }
-        ListEmptyComponent={
-          <View style={[sharedStyles.card, styles.emptyCard]}>
-            <Ionicons name="home-outline" size={32} color={colors.muted} />
-            <Text style={styles.emptyTitle}>No matching plots found</Text>
-            <Text style={styles.emptySub}>
-              Try clearing your search or switching status filters.
-            </Text>
-            {hasActiveFilters && (
-              <TouchableOpacity style={styles.resetBtn} onPress={resetFilters}>
-                <Text style={styles.resetBtnText}>Reset Filters</Text>
-              </TouchableOpacity>
-            )}
+      >
+        <View style={styles.topRow}>
+          <Text style={styles.header}>Krishna Wing Plots ({plots.length})</Text>
+          {isAdmin && (
+            <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
+              <Ionicons name="add" size={18} color="#ffffff" />
+              <Text style={styles.addBtnText}>Add Plot</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <AppInput
+          placeholder="Search by Plot No (e.g. B113) or Name..."
+          value={search}
+          onChangeText={setSearch}
+        />
+
+        {filteredPlots.length === 0 ? (
+          <View style={sharedStyles.card}>
+            <Text style={styles.emptyText}>No matching plots found.</Text>
           </View>
-        }
-        renderItem={({ item }) => {
-          const isOpenPlot = item.plotStatus === "Open Plot";
-          const isTenant =
-            item.plotStatus === "Occupied - Tenant" &&
-            Boolean(item.tenant?.phone);
-          const contactPhone = isTenant
-            ? item.tenant!.phone
-            : item.owner.phone;
-
-          return (
-            <View style={sharedStyles.card}>
-              <View style={styles.cardTop}>
-                <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
-
-                <View
-                  style={[
-                    styles.statusBadge,
-                    isOpenPlot ? styles.openBadge : styles.occBadge,
-                  ]}
-                >
-                  <Text style={styles.statusText}>{item.plotStatus}</Text>
+        ) : (
+          filteredPlots.map((item) => (
+            <View key={item._id} style={sharedStyles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.plotBadge}>
+                  <Text style={styles.plotBadgeText}>Plot {item.plotNo}</Text>
+                </View>
+                <View style={styles.statusPill}>
+                  <Text style={styles.statusPillText}>{item.status}</Text>
                 </View>
               </View>
 
-              <Text style={styles.name}>{item.owner.name}</Text>
-
-              {item.plotStatus === "Occupied - Tenant" && item.tenant?.name ? (
-                <Text style={styles.subText}>Tenant: {item.tenant.name}</Text>
-              ) : null}
-
-              <View style={styles.phoneRow}>
-                <Ionicons name="call-outline" size={13} color={colors.muted} />
-                <Text style={styles.phoneText}>
-                  {contactPhone} {isTenant ? "(Tenant)" : "(Owner)"}
+              <Text style={styles.ownerName}>{item.ownerName}</Text>
+              {Boolean(item.residentName) && (
+                <Text style={styles.metaText}>
+                  Resident: {item.residentName}
                 </Text>
-              </View>
+              )}
+              <Text style={styles.metaText}>Mobile: {item.phone}</Text>
+              {Boolean(item.vehicles) && (
+                <Text style={styles.metaText}>Vehicles: {item.vehicles}</Text>
+              )}
 
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={styles.callBtn}
-                  activeOpacity={0.8}
-                  onPress={() => Linking.openURL(`tel:${contactPhone}`)}
-                >
-                  <Ionicons name="call" size={15} color="#ffffff" />
-                  <Text style={styles.actionText}>Call</Text>
-                </TouchableOpacity>
+              {isAdmin && (
+                <View style={styles.adminActionRow}>
+                  <TouchableOpacity
+                    style={styles.adminEditBtn}
+                    onPress={() => openEditModal(item)}
+                  >
+                    <Ionicons
+                      name="create-outline"
+                      size={16}
+                      color={colors.accent}
+                    />
+                    <Text style={styles.adminEditText}>Edit</Text>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.waBtn}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    Linking.openURL(
-                      `https://wa.me/91${contactPhone.replace(/\D/g, "")}`,
-                    )
-                  }
-                >
-                  <Ionicons name="logo-whatsapp" size={16} color="#ffffff" />
-                  <Text style={styles.actionText}>WhatsApp</Text>
-                </TouchableOpacity>
-              </View>
+                  <TouchableOpacity
+                    style={styles.adminDeleteBtn}
+                    onPress={() => handleDeletePlot(item)}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={16}
+                      color={colors.danger}
+                    />
+                    <Text style={styles.adminDeleteText}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
-          );
-        }}
-      />
+          ))
+        )}
+      </ScrollView>
 
-      {/* Admin Add Plot Modal */}
+      {/* Centered Add / Edit Plot Modal */}
       <Modal
         visible={modalVisible}
-        animationType="fade"
         transparent
-        onRequestClose={closeModal}
+        animationType="fade"
+        onRequestClose={() => setModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View style={styles.modalBox}>
-            {/* Modal Header */}
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
-                <View style={styles.modalIconWrap}>
-                  <Ionicons name="home" size={18} color={colors.primary} />
-                </View>
-                <View>
-                  <Text style={styles.modalTitle}>Register New Plot</Text>
-                  <Text style={styles.modalSubtitle}>
-                    Krishna Vibhag
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={closeModal}
-                style={styles.modalCloseBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={20} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.modalTitle}>
+                {editingPlotId ? `Edit Plot ${plotNo}` : "Add New Plot"}
+              </Text>
 
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.modalBody}
-            >
-              {/* Section 1: Plot & Occupancy */}
-              <Text style={styles.sectionHeading}>PLOT DETAILS</Text>
-
-              <Text style={styles.label}>Plot Number *</Text>
+              <Text style={styles.label}>Plot No (A1–A50 or B1–B130) *</Text>
               <AppInput
-                placeholder="e.g. B75"
+                placeholder="e.g. B113"
                 value={plotNo}
                 onChangeText={setPlotNo}
                 autoCapitalize="characters"
-                maxLength={6}
               />
 
-              <Text style={styles.label}>Occupancy Status *</Text>
-              <View style={styles.statusGrid}>
-                {PLOT_STATUS_OPTIONS.map((opt) => {
-                  const selected = plotStatus === opt.value;
+              <Text style={styles.label}>Owner Name *</Text>
+              <AppInput
+                placeholder="Full Name"
+                value={ownerName}
+                onChangeText={setOwnerName}
+              />
+
+              <Text style={styles.label}>Registered Mobile Number *</Text>
+              <AppInput
+                placeholder="10-digit Mobile Number"
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+              />
+
+              <Text style={styles.label}>Tenant / Resident Name (Optional)</Text>
+              <AppInput
+                placeholder="If rented out"
+                value={residentName}
+                onChangeText={setResidentName}
+              />
+
+              <Text style={styles.label}>Occupancy Status</Text>
+              <View style={styles.statusRow}>
+                {STATUS_OPTIONS.map((opt) => {
+                  const active = status === opt;
                   return (
                     <TouchableOpacity
-                      key={opt.value}
+                      key={opt}
                       style={[
-                        styles.statusCard,
-                        selected && styles.statusCardActive,
+                        styles.statusOption,
+                        active && styles.statusOptionActive,
                       ]}
-                      activeOpacity={0.8}
-                      onPress={() => setPlotStatus(opt.value)}
+                      onPress={() => setStatus(opt)}
                     >
-                      <Ionicons
-                        name={opt.icon}
-                        size={16}
-                        color={selected ? "#ffffff" : colors.primary}
-                      />
                       <Text
                         style={[
-                          styles.statusCardText,
-                          selected && styles.statusCardTextActive,
+                          styles.statusOptionText,
+                          active && styles.statusOptionTextActive,
                         ]}
-                        numberOfLines={1}
                       >
-                        {opt.label}
+                        {opt}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              {/* Section 2: Owner Info */}
-              <Text style={styles.sectionHeading}>OWNER DETAILS</Text>
-
-              <Text style={styles.label}>Owner Full Name *</Text>
+              <Text style={styles.label}>Vehicles (Optional)</Text>
               <AppInput
-                placeholder="e.g. Rajeshbhai Patel"
-                value={ownerName}
-                onChangeText={setOwnerName}
+                placeholder="e.g. GJ-02-AB-1234"
+                value={vehicles}
+                onChangeText={setVehicles}
               />
 
-              <Text style={styles.label}>Owner Mobile Number *</Text>
-              <AppInput
-                placeholder="10-digit mobile number"
-                keyboardType="phone-pad"
-                maxLength={10}
-                value={ownerPhone}
-                onChangeText={setOwnerPhone}
-              />
+              <View style={styles.modalBtnRow}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() => setModalVisible(false)}
+                  disabled={saving}
+                >
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
 
-              {/* Section 3: Tenant Info (Conditional) */}
-              {plotStatus === "Occupied - Tenant" && (
-                <View style={styles.tenantBox}>
-                  <Text style={styles.sectionHeading}>TENANT DETAILS</Text>
-
-                  <Text style={styles.label}>Tenant Full Name *</Text>
-                  <AppInput
-                    placeholder="e.g. Amitbhai Shah"
-                    value={tenantName}
-                    onChangeText={setTenantName}
-                  />
-
-                  <Text style={styles.label}>Tenant Mobile Number *</Text>
-                  <AppInput
-                    placeholder="10-digit mobile number"
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                    value={tenantPhone}
-                    onChangeText={setTenantPhone}
-                  />
-                </View>
-              )}
+                <TouchableOpacity
+                  style={[sharedStyles.primaryBtn, { flex: 1 }]}
+                  onPress={handleSavePlot}
+                  disabled={saving}
+                >
+                  <Text style={sharedStyles.primaryBtnText}>
+                    {saving
+                      ? "Saving..."
+                      : editingPlotId
+                      ? "Save Changes"
+                      : "Save Plot"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </ScrollView>
-
-            {/* Footer Action Buttons */}
-            <View style={styles.modalFooter}>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={closeModal}
-                disabled={savingPlot}
-              >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.saveBtn, savingPlot && { opacity: 0.7 }]}
-                onPress={handleAddPlot}
-                disabled={savingPlot}
-                activeOpacity={0.85}
-              >
-                {savingPlot ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={18}
-                      color="#ffffff"
-                    />
-                    <Text style={styles.saveBtnText}>Save Plot</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -589,376 +406,184 @@ export default function PlotDirectoryScreen() {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    headerRow: {
+    topRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginTop: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    titleGroup: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
+      marginVertical: spacing.md,
     },
     header: {
-      fontSize: 21,
+      fontSize: 22,
       fontWeight: "700",
       color: colors.text,
-    },
-    countBadge: {
-      backgroundColor: colors.primaryLight,
-      paddingHorizontal: 9,
-      paddingVertical: 2,
-      borderRadius: radius.full,
-    },
-    countBadgeText: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: colors.primary,
-    },
-    label: {
-      fontSize: 12,
-      fontWeight: "600",
-      color: colors.textSecondary,
-      marginBottom: 5,
     },
     addBtn: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
       backgroundColor: colors.accent,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
       borderRadius: radius.md,
     },
     addBtnText: {
       color: "#ffffff",
-      fontWeight: "600",
-      fontSize: 13,
+      fontWeight: "700",
+      fontSize: 14,
     },
-    searchWrapper: {
-      flexDirection: "row",
-      alignItems: "center",
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    searchIcon: {
-      marginRight: 8,
-    },
-    searchInput: {
-      flex: 1,
-      paddingVertical: 10,
+    emptyText: {
       fontSize: 15,
-      color: colors.text,
+      color: colors.muted,
+      textAlign: "center",
+      paddingVertical: 12,
     },
-    clearBtn: {
-      paddingLeft: 6,
-    },
-    filterRow: {
-      flexDirection: "row",
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-    },
-    pill: {
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 14,
-      paddingVertical: 6,
-      borderRadius: radius.full,
-    },
-    pillActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    pillText: {
-      color: colors.textSecondary,
-      fontWeight: "600",
-      fontSize: 13,
-    },
-    pillTextActive: {
-      color: "#ffffff",
-    },
-    cardTop: {
+    cardHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 6,
+      marginBottom: spacing.xs,
     },
     plotBadge: {
-      fontSize: 17,
-      fontWeight: "800",
-      color: colors.primary,
+      backgroundColor: colors.accent,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: radius.sm,
     },
-    statusBadge: {
-      paddingHorizontal: spacing.sm,
+    plotBadgeText: {
+      color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    statusPill: {
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: radius.sm,
     },
-    openBadge: {
-      backgroundColor: colors.warningLight,
-    },
-    occBadge: {
-      backgroundColor: colors.successLight,
-    },
-    statusText: {
-      fontSize: 11,
-      fontWeight: "700",
-      color: colors.text,
-    },
-    name: {
-      fontSize: 16,
-      fontWeight: "700",
-      color: colors.text,
-    },
-    subText: {
-      fontSize: 13,
+    statusPillText: {
+      fontSize: 12,
+      fontWeight: "600",
       color: colors.textSecondary,
-      marginTop: 2,
     },
-    phoneRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      marginTop: 4,
-    },
-    phoneText: {
-      fontSize: 13,
-      color: colors.muted,
-      fontWeight: "500",
-    },
-    actionRow: {
-      flexDirection: "row",
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    callBtn: {
-      flex: 1,
-      flexDirection: "row",
-      gap: 6,
-      backgroundColor: colors.accent,
-      paddingVertical: 9,
-      borderRadius: radius.md,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    waBtn: {
-      flex: 1,
-      flexDirection: "row",
-      gap: 6,
-      backgroundColor: colors.success,
-      paddingVertical: 9,
-      borderRadius: radius.md,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    actionText: {
-      color: "#ffffff",
-      fontWeight: "700",
-      fontSize: 13,
-    },
-    emptyCard: {
-      alignItems: "center",
-      paddingVertical: spacing.xl,
-    },
-    emptyTitle: {
-      fontSize: 16,
-      fontWeight: "700",
-      color: colors.text,
-      marginTop: spacing.sm,
-    },
-    emptySub: {
-      fontSize: 13,
-      color: colors.muted,
-      marginTop: 4,
-      textAlign: "center",
-    },
-    resetBtn: {
-      marginTop: spacing.md,
-      backgroundColor: colors.primaryLight,
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: radius.md,
-    },
-    resetBtnText: {
-      color: colors.primary,
-      fontWeight: "700",
-      fontSize: 13,
-    },
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: "rgba(15, 23, 42, 0.6)",
-      justifyContent: "center",
-      alignItems: "center",
-      paddingHorizontal: 18,
-    },
-    modalBox: {
-      width: "100%",
-      maxWidth: 430,
-      maxHeight: "88%",
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.lg,
-      overflow: "hidden",
-      elevation: 10,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.2,
-      shadowRadius: 14,
-    },
-    modalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 18,
-      paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-      backgroundColor: colors.card,
-    },
-    modalHeaderLeft: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-    modalIconWrap: {
-      width: 36,
-      height: 36,
-      borderRadius: radius.md,
-      backgroundColor: colors.primaryLight,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    modalTitle: {
+    ownerName: {
       fontSize: 17,
       fontWeight: "700",
       color: colors.text,
-    },
-    modalSubtitle: {
-      fontSize: 12,
-      color: colors.muted,
-      marginTop: 1,
-    },
-    modalCloseBtn: {
-      width: 30,
-      height: 30,
-      borderRadius: radius.full,
-      backgroundColor: colors.background,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    modalBody: {
-      padding: 18,
-      paddingBottom: 8,
-    },
-    sectionHeading: {
-      fontSize: 11,
-      fontWeight: "800",
-      letterSpacing: 0.6,
-      color: colors.primary,
-      marginBottom: 8,
       marginTop: 4,
     },
-    statusGrid: {
+    metaText: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
+    adminActionRow: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      alignItems: "center",
+      gap: 10,
+      marginTop: spacing.md,
+      paddingTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    adminEditBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: radius.sm,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    adminEditText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.accent,
+    },
+    adminDeleteBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: radius.sm,
+      backgroundColor: colors.dangerLight,
+    },
+    adminDeleteText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      justifyContent: "center",
+      padding: spacing.md,
+    },
+    modalBox: {
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      maxHeight: "88%",
+    },
+    modalTitle: {
+      fontSize: 19,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    label: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: spacing.xs,
+    },
+    statusRow: {
       flexDirection: "row",
       flexWrap: "wrap",
       gap: 8,
       marginBottom: spacing.md,
     },
-    statusCard: {
-      width: "48.5%",
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
+    statusOption: {
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      borderRadius: radius.sm,
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.inputBg,
-      paddingHorizontal: 10,
-      paddingVertical: 10,
-      borderRadius: radius.md,
+      backgroundColor: colors.background,
     },
-    statusCardActive: {
-      backgroundColor: colors.accent,
+    statusOptionActive: {
       borderColor: colors.accent,
+      backgroundColor: colors.accent,
     },
-    statusCardText: {
-      flex: 1,
+    statusOptionText: {
       fontSize: 12,
       fontWeight: "600",
       color: colors.textSecondary,
     },
-    statusCardTextActive: {
+    statusOptionTextActive: {
       color: "#ffffff",
-      fontWeight: "700",
     },
-    tenantBox: {
-      marginTop: 4,
-      paddingTop: 10,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    modalFooter: {
+    modalBtnRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      paddingHorizontal: 18,
-      paddingVertical: 12,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      backgroundColor: colors.card,
+      marginTop: spacing.sm,
     },
     cancelBtn: {
-      flex: 1,
-      paddingVertical: 11,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
       borderRadius: radius.md,
       borderWidth: 1,
       borderColor: colors.border,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    cancelText: {
-      color: colors.textSecondary,
-      fontWeight: "600",
-      fontSize: 14,
-    },
-    saveBtn: {
-      flex: 1.5,
-      flexDirection: "row",
-      gap: 6,
-      backgroundColor: colors.accent,
-      paddingVertical: 11,
-      borderRadius: radius.md,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    saveBtnText: {
-      color: "#ffffff",
-      fontWeight: "700",
-      fontSize: 14,
-    },
-    center: {
-      flex: 1,
       backgroundColor: colors.background,
-      justifyContent: "center",
-      alignItems: "center",
-      paddingHorizontal: spacing.xl,
     },
-    loadingTitle: {
-      marginTop: spacing.md,
-      fontSize: 16,
+    cancelBtnText: {
       fontWeight: "600",
-      color: colors.text,
-    },
-    loadingSub: {
-      marginTop: 6,
-      fontSize: 13,
-      color: colors.muted,
-      textAlign: "center",
+      color: colors.textSecondary,
     },
   });
