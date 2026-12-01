@@ -81,7 +81,10 @@ function AppTabs() {
               <TouchableOpacity
                 onPress={toggleTheme}
                 accessibilityLabel="Toggle dark or light mode"
-                style={[styles.themeBtn, { backgroundColor: colors.background }]}
+                style={[
+                  styles.themeBtn,
+                  { backgroundColor: colors.background },
+                ]}
               >
                 <Ionicons
                   name={isDark ? "sunny" : "moon"}
@@ -187,6 +190,19 @@ function AppTabs() {
             tabBarIcon: ({ color, size }) => (
               <Ionicons
                 name="bar-chart-outline"
+                size={size}
+                color={color as string}
+              />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="complaints"
+          options={{
+            title: "Complaints",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons
+                name="chatbox-ellipses-outline"
                 size={size}
                 color={color as string}
               />

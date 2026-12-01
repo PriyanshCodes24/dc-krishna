@@ -22,6 +22,7 @@ app.use("/api/events", require("./routes/events"));
 app.use("/api/receipts", require("./routes/receipts"));
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/polls", require("./routes/polls"));
+app.use("/api/complaints", require("./routes/complaints"));
 
 const PORT = process.env.PORT || 5000;
 
