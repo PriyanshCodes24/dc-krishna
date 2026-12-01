@@ -40,10 +40,9 @@ This document tracks planned features, UX improvements, and administrative decis
 
 - Add filter of receipts and my receipts
 
-## 4. Notifications
-- push notifications for invites and polls
-
 ## 5. Future V3 Enhancements (Backlog)
+
+- delete, edit plot for admin
 
 - **Push Notifications:**
   - Notify all logged-in Krishna wing devices when a new Invite, Poll, or Receipt is published, or when a resident's complaint status changes.

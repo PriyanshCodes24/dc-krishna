@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useState, useMemo } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
-  FlatList,
   StyleSheet,
   Alert,
   ScrollView,
@@ -68,6 +67,7 @@ export default function PollsScreen() {
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
+  const [votingPollId, setVotingPollId] = useState<string | null>(null);
 
   const fetchPolls = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -76,7 +76,9 @@ export default function PollsScreen() {
         headers: { "Cache-Control": "no-cache" },
       });
       const data = await parseJsonSafe(res);
-      if (Array.isArray(data)) setPolls(data);
+      if (Array.isArray(data)) {
+        setPolls(data.filter((p) => p && p._id));
+      }
     } catch (err) {
       console.error("Failed to fetch polls:", err);
     } finally {
@@ -84,7 +86,7 @@ export default function PollsScreen() {
     }
   }, []);
 
-  // Fetch on tab focus + auto-refresh every 15s while screen is active
+  // Fetch on tab focus + Socket.IO live sync + 15s fallback refresh
   useFocusEffect(
     useCallback(() => {
       fetchPolls();
@@ -96,13 +98,13 @@ export default function PollsScreen() {
       socket.on(
         "polls:updated",
         (payload: { type: string; poll?: Poll; id?: string }) => {
-          if (payload.type === "created" && payload.poll) {
+          if (payload.type === "created" && payload.poll?._id) {
             setPolls((prev) =>
               prev.some((p) => p._id === payload.poll!._id)
                 ? prev
                 : [payload.poll!, ...prev],
             );
-          } else if (payload.type === "updated" && payload.poll) {
+          } else if (payload.type === "updated" && payload.poll?._id) {
             setPolls((prev) =>
               prev.map((p) =>
                 p._id === payload.poll!._id ? payload.poll! : p,
@@ -116,7 +118,6 @@ export default function PollsScreen() {
         },
       );
 
-      // Lightweight fallback sync every 15s in case mobile data drops socket briefly
       const interval = setInterval(() => {
         fetchPolls();
       }, 15000);
@@ -174,7 +175,11 @@ export default function PollsScreen() {
       setQuestion("");
       setDescription("");
       setOptions(["Yes", "No"]);
-      setPolls((prev) => [created, ...prev]);
+      if (created?._id) {
+        setPolls((prev) =>
+          prev.some((p) => p._id === created._id) ? prev : [created, ...prev],
+        );
+      }
     } catch (err: any) {
       Alert.alert("Error", err.message);
     } finally {
@@ -183,6 +188,8 @@ export default function PollsScreen() {
   };
 
   const handleVote = async (poll: Poll, optionId: string) => {
+    if (votingPollId === poll._id) return;
+
     if (poll.isClosed) {
       Alert.alert("Voting Closed", "This poll is no longer accepting votes.");
       return;
@@ -200,6 +207,7 @@ export default function PollsScreen() {
       return;
     }
 
+    setVotingPollId(poll._id);
     try {
       const res = await fetch(`${API_URL}/${poll._id}/vote`, {
         method: "POST",
@@ -218,12 +226,15 @@ export default function PollsScreen() {
         return;
       }
 
-      // Immediately reflect the updated vote counts in UI
-      setPolls((prev) =>
-        prev.map((p) => (p._id === updatedPoll._id ? updatedPoll : p)),
-      );
+      if (updatedPoll?._id) {
+        setPolls((prev) =>
+          prev.map((p) => (p._id === updatedPoll._id ? updatedPoll : p)),
+        );
+      }
     } catch (err: any) {
       Alert.alert("Error", err.message || "Could not record vote.");
+    } finally {
+      setVotingPollId(null);
     }
   };
 
@@ -241,9 +252,11 @@ export default function PollsScreen() {
         Alert.alert("Error", updatedPoll.error || "Failed to update poll.");
         return;
       }
-      setPolls((prev) =>
-        prev.map((p) => (p._id === updatedPoll._id ? updatedPoll : p)),
-      );
+      if (updatedPoll?._id) {
+        setPolls((prev) =>
+          prev.map((p) => (p._id === updatedPoll._id ? updatedPoll : p)),
+        );
+      }
     } catch (err: any) {
       Alert.alert("Error", err.message);
     }
@@ -370,139 +383,134 @@ export default function PollsScreen() {
             <Text style={styles.emptyText}>No society polls posted yet.</Text>
           </View>
         ) : (
-          <FlatList
-            data={polls}
-            scrollEnabled={false}
-            keyExtractor={(item) => item._id}
-            renderItem={({ item }) => {
-              const totalVotes = item.options.reduce(
-                (sum, opt) => sum + opt.votes.length,
-                0,
-              );
+          polls.map((item) => {
+            const totalVotes = (item.options || []).reduce(
+              (sum, opt) => sum + (opt.votes?.length || 0),
+              0,
+            );
 
-              return (
-                <View style={sharedStyles.card}>
-                  <View style={styles.cardHeader}>
-                    <View
+            return (
+              <View key={item._id} style={sharedStyles.card}>
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      item.isClosed ? styles.badgeClosed : styles.badgeOpen,
+                    ]}
+                  >
+                    <Text
                       style={[
-                        styles.statusBadge,
-                        item.isClosed ? styles.badgeClosed : styles.badgeOpen,
+                        styles.statusText,
+                        item.isClosed
+                          ? styles.statusTextClosed
+                          : styles.statusTextOpen,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.statusText,
-                          item.isClosed
-                            ? styles.statusTextClosed
-                            : styles.statusTextOpen,
-                        ]}
-                      >
-                        {item.isClosed ? "CLOSED" : "OPEN FOR VOTING"}
-                      </Text>
-                    </View>
-                    <Text style={styles.totalVotes}>
-                      {totalVotes} {totalVotes === 1 ? "Plot" : "Plots"} Voted
+                      {item.isClosed ? "CLOSED" : "OPEN FOR VOTING"}
                     </Text>
                   </View>
-
-                  <Text style={styles.questionText}>{item.question}</Text>
-                  {Boolean(item.description) && (
-                    <Text style={styles.descText}>{item.description}</Text>
-                  )}
-
-                  <View style={styles.optionsList}>
-                    {item.options.map((opt) => {
-                      const count = opt.votes.length;
-                      const pct =
-                        totalVotes > 0
-                          ? Math.round((count / totalVotes) * 100)
-                          : 0;
-                      const isMyVote =
-                        Boolean(residentPlotNo) &&
-                        opt.votes.includes(residentPlotNo!);
-
-                      return (
-                        <TouchableOpacity
-                          key={opt._id}
-                          style={[
-                            styles.optionCard,
-                            isMyVote && styles.optionCardSelected,
-                          ]}
-                          activeOpacity={0.75}
-                          onPress={() => handleVote(item, opt._id)}
-                        >
-                          <View
-                            style={[
-                              styles.progressFill,
-                              { width: `${pct}%` },
-                              isMyVote && styles.progressFillSelected,
-                            ]}
-                          />
-                          <View style={styles.optionContent}>
-                            <View style={styles.optionLeft}>
-                              <Ionicons
-                                name={
-                                  isMyVote
-                                    ? "checkmark-circle"
-                                    : "radio-button-off"
-                                }
-                                size={22}
-                                color={isMyVote ? colors.success : colors.muted}
-                              />
-                              <View style={{ flex: 1 }}>
-                                <Text
-                                  style={[
-                                    styles.optionLabel,
-                                    isMyVote && styles.optionLabelSelected,
-                                  ]}
-                                >
-                                  {opt.text}
-                                </Text>
-                                {isMyVote && (
-                                  <Text style={styles.myPlotTag}>
-                                    Your Vote ({residentPlotNo})
-                                  </Text>
-                                )}
-                              </View>
-                            </View>
-
-                            <Text style={styles.voteStat}>
-                              {count} ({pct}%)
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {isAdmin && (
-                    <View style={styles.adminActionRow}>
-                      <TouchableOpacity
-                        style={styles.adminCloseBtn}
-                        onPress={() => handleToggleClose(item._id)}
-                      >
-                        <Text style={styles.adminCloseText}>
-                          {item.isClosed ? "Reopen Poll" : "Close Voting"}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.adminDeleteBtn}
-                        onPress={() => handleDeletePoll(item)}
-                      >
-                        <Ionicons
-                          name="trash-outline"
-                          size={15}
-                          color={colors.danger}
-                        />
-                        <Text style={styles.adminDeleteText}>Delete</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                  <Text style={styles.totalVotes}>
+                    {totalVotes} {totalVotes === 1 ? "Plot" : "Plots"} Voted
+                  </Text>
                 </View>
-              );
-            }}
-          />
+
+                <Text style={styles.questionText}>{item.question}</Text>
+                {Boolean(item.description) && (
+                  <Text style={styles.descText}>{item.description}</Text>
+                )}
+
+                <View style={styles.optionsList}>
+                  {(item.options || []).map((opt) => {
+                    const count = opt.votes?.length || 0;
+                    const pct =
+                      totalVotes > 0
+                        ? Math.round((count / totalVotes) * 100)
+                        : 0;
+                    const isMyVote =
+                      Boolean(residentPlotNo) &&
+                      opt.votes?.includes(residentPlotNo!);
+
+                    return (
+                      <TouchableOpacity
+                        key={opt._id}
+                        style={[
+                          styles.optionCard,
+                          isMyVote && styles.optionCardSelected,
+                        ]}
+                        activeOpacity={0.75}
+                        onPress={() => handleVote(item, opt._id)}
+                      >
+                        <View
+                          style={[
+                            styles.progressFill,
+                            { width: `${pct}%` },
+                            isMyVote && styles.progressFillSelected,
+                          ]}
+                        />
+                        <View style={styles.optionContent}>
+                          <View style={styles.optionLeft}>
+                            <Ionicons
+                              name={
+                                isMyVote
+                                  ? "checkmark-circle"
+                                  : "radio-button-off"
+                              }
+                              size={22}
+                              color={isMyVote ? colors.success : colors.muted}
+                            />
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  styles.optionLabel,
+                                  isMyVote && styles.optionLabelSelected,
+                                ]}
+                              >
+                                {opt.text}
+                              </Text>
+                              {isMyVote && (
+                                <Text style={styles.myPlotTag}>
+                                  Your Vote ({residentPlotNo})
+                                </Text>
+                              )}
+                            </View>
+                          </View>
+
+                          <Text style={styles.voteStat}>
+                            {count} ({pct}%)
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {isAdmin && (
+                  <View style={styles.adminActionRow}>
+                    <TouchableOpacity
+                      style={styles.adminCloseBtn}
+                      onPress={() => handleToggleClose(item._id)}
+                    >
+                      <Text style={styles.adminCloseText}>
+                        {item.isClosed ? "Reopen Poll" : "Close Voting"}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.adminDeleteBtn}
+                      onPress={() => handleDeletePoll(item)}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={15}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.adminDeleteText}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            );
+          })
         )}
       </ScrollView>
     </SafeAreaView>
