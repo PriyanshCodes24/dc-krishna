@@ -48,32 +48,41 @@ router.post("/", requireAdmin, async (req, res) => {
 });
 
 // Vote or switch vote (One vote per verified Krishna plot)
+// Vote or switch vote (Atomic update — prevents concurrent VersionError)
 router.post("/:id/vote", requireResident, async (req, res) => {
   try {
     const { optionId } = req.body;
     const plotNo = req.resident.plotNo;
 
-    const poll = await Poll.findById(req.params.id);
-    if (!poll) return res.status(404).json({ error: "Poll not found." });
-    if (poll.isClosed) {
+    // 1. Ensure poll exists, is open, and optionId belongs to this poll
+    const existingPoll = await Poll.findOne({
+      _id: req.params.id,
+      "options._id": optionId,
+    }).lean();
+
+    if (!existingPoll) {
+      return res.status(404).json({ error: "Poll or option not found." });
+    }
+    if (existingPoll.isClosed) {
       return res.status(400).json({ error: "Voting on this poll is closed." });
     }
 
-    const targetOption = poll.options.id(optionId);
-    if (!targetOption) {
-      return res.status(400).json({ error: "Selected option not found." });
-    }
+    // 2. Atomically remove plotNo from all options, then add to the chosen option
+    await Poll.updateOne(
+      { _id: req.params.id },
+      { $pull: { "options.$[].votes": plotNo } },
+    );
 
-    // Remove this plot's previous vote from all options, then add to chosen option
-    poll.options.forEach((opt) => {
-      opt.votes = opt.votes.filter((p) => p !== plotNo);
-    });
-    targetOption.votes.push(plotNo);
+    const updatedPoll = await Poll.findOneAndUpdate(
+      { _id: req.params.id, "options._id": optionId },
+      { $addToSet: { "options.$.votes": plotNo } },
+      { new: true },
+    );
 
-    await poll.save();
-
-    req.app.get("io")?.emit("polls:updated", { type: "updated", poll });
-    res.json(poll);
+    req.app
+      .get("io")
+      ?.emit("polls:updated", { type: "updated", poll: updatedPoll });
+    res.json(updatedPoll);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

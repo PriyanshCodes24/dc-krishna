@@ -67,6 +67,7 @@ export default function PollsScreen() {
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
+  const [votingPollId, setVotingPollId] = useState<string | null>(null);
 
   const fetchPolls = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -187,6 +188,8 @@ export default function PollsScreen() {
   };
 
   const handleVote = async (poll: Poll, optionId: string) => {
+    if (votingPollId === poll._id) return;
+
     if (poll.isClosed) {
       Alert.alert("Voting Closed", "This poll is no longer accepting votes.");
       return;
@@ -204,6 +207,7 @@ export default function PollsScreen() {
       return;
     }
 
+    setVotingPollId(poll._id);
     try {
       const res = await fetch(`${API_URL}/${poll._id}/vote`, {
         method: "POST",
@@ -229,6 +233,8 @@ export default function PollsScreen() {
       }
     } catch (err: any) {
       Alert.alert("Error", err.message || "Could not record vote.");
+    } finally {
+      setVotingPollId(null);
     }
   };
 
