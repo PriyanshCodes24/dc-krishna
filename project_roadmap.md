@@ -1,57 +1,54 @@
 # DC-Krishna Residency — Product Roadmap & Future Goals
 
-This document tracks planned features, UX improvements, and administrative decisions scheduled for upcoming iterations of the **DC-Krishna** society app.
+This document tracks completed milestones, immediate next steps, and future enhancements for the **DC-Krishna** society app.
 
 ---
 
-## 1. Immediate V2 Features (Next Up)
+## 1. Completed V2 Milestones
 
-### A. Community Polls (One Vote Per Plot)
-- **Goal:** Allow the committee to post society decisions (e.g., festival dates, maintenance upgrades, vendor selection) and collect verified votes.
-- **Rules & UX:**
-  - Strictly **1 vote per Krishna wing plot** (`A` and `B` series), enforced on the backend via the logged-in resident's `plotNo`.
-  - Residents can tap an option card once to cast or change their vote while a poll is open.
-  - Clear visual indicator showing which option their plot voted for, alongside live vote counts/percentages.
-  - Committee Admin controls to create polls and close voting.
+### A. Community Polls (One Vote Per Plot — Live)
+- Strictly **1 vote per Krishna wing plot** (`A1–A50`, `B1–B130`), enforced atomically on the backend via the signed-in resident's `plotNo`.
+- Real-time live vote counts, percentages, and progress bars powered by **Socket.IO**.
+- Committee Admin controls to create polls, close/reopen voting, and delete polls.
 
-### B. Private Complaint Box (Issue Tracker)
-- **Goal:** Give residents a private, direct channel to report society issues (Water, Streetlight, Cleanliness, Security, Other) without broadcasting complaints in public WhatsApp groups.
-- **Privacy & UX:**
-  - **Strict Visibility:** A complaint is visible **only** to the resident plot that submitted it and Committee Admins.
-  - Simple category chips + short description box for easy submission by non-technical residents.
-  - Clear status tracking (`Received` → `In Progress` → `Resolved`) with optional committee response notes.
+### B. Private Complaint Box (Issue Tracker — Live)
+- Server-enforced privacy: complaints are visible **only** to the submitting plot and Committee Admins.
+- Tap-friendly category chips (*Water*, *Streetlight*, *Cleanliness*, *Security*, *Other*) and keyboard-safe layouts.
+- Tamper-proof history (no deletion), live status tracking (`Received` → `In Progress` → `Resolved`), and locked Committee responses with an explicit **Edit Reply** toggle.
+
+### C. Plot Directory Admin Controls & Auto OTA Updates (Live)
+- Committee Admin **Edit** and **Delete** controls on plot cards in `PlotDirectoryScreen`.
+- Automatic EAS OTA update checker on app launch and foreground resume with a one-tap **Update Now** prompt.
 
 ---
 
-## 2. Terminology & UI Simplification (Pending Committee Approval)
+## 2. Immediate Next Up (V2.1)
+
+### A. Receipt Download Privacy & Filter (`receipts.tsx`)
+- **Restricted PDF Download / Share:** Keep the full receipts ledger visible for transparency, but allow residents to **Download PDF** or **Share** only receipts belonging to their signed-in `plotNo` (while Committee Admins can download/share any receipt).
+- **Receipts Filter:** Add a toggle pill (*All Receipts* vs. *My Plot Receipts*) at the top of the Receipts screen so residents can quickly view their own payment history.
+
+### B. Admin Plot Password Reset UI (`index.tsx`)
+- Wire the existing `POST /api/auth/reset-plot-password` endpoint to a **Reset Password** action inside the Admin plot card / edit modal so committee members can clear a forgotten password and let a resident re-claim their plot.
+
+---
+
+## 3. Terminology & UI Simplification (Pending Committee Approval)
 
 - **Plot → House Renaming:**
   - Update resident-facing labels across the app from *"Plot"* to *"House"* (e.g., *"My House"*, *"House B113"*, *"Houses"* tab) once approved by the society committee.
 - **Elder-Friendly Resident Polish:**
-  - Maintain large tap targets, high-contrast status badges, and plain-language labels across all resident-facing screens.
-  - Keep the Committee Admin interface unchanged for now to preserve fast data entry for committee members.
+  - Maintain large tap targets, high-contrast status badges, and plain-language labels across all resident-facing screens while keeping Committee Admin data entry fast and compact.
 
 ---
 
-
-## 3. Resident can only download their receipt
-
-- The list will still be there but they can only download theirs
-
-- Add filter of receipts and my receipts
-
-## 5. Future V3 Enhancements (Backlog)
-
-- delete, edit plot for admin
+## 4. Future V3 Enhancements (Backlog)
 
 - **Push Notifications:**
-  - Notify all logged-in Krishna wing devices when a new Invite, Poll, or Receipt is published, or when a resident's complaint status changes.
-- **Plot-Specific Receipt Filtering:**
-  - Add a *"My Plot Receipts"* toggle on the Receipts tab so residents can immediately view and download their own plot's payment history.
+  - Notify logged-in Krishna wing devices when a new Invite, Poll, or Receipt is published, or when a resident's complaint receives a status update or committee reply.
 - **Forgot Password / Self-Service Reset:**
-  - Allow residents who forget their plot password to reset it by re-verifying the last 4 digits of their registered mobile number (in addition to the existing Committee Admin reset).
+  - Allow residents who forget their password to reset it directly by re-verifying the last 4 digits of their registered mobile number.
 - **Vehicle & Emergency Directory Search:**
   - Quick lookup by vehicle number plate or blood group / emergency contact for security and medical situations.
 - **Annual Financial Summary (Admin):**
-  - Exportable CSV/PDF summary of total maintenance and donation collections by financial year and plot payment status (Paid vs. Pending).
-
+  - Exportable CSV/PDF summary of total maintenance and donation collections by financial year and plot payment status (*Paid* vs. *Pending*).
