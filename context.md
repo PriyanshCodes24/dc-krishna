@@ -1,3 +1,4 @@
+```markdown
 # DC-Krishna Residency — Project Context
 
 ## 1. Overview & Goal
@@ -79,3 +80,113 @@ DC-Krishna/
         └── services/
             ├── pdfReceipt.ts   # Base64 HTML-to-PDF letterhead generation, Android SAF Download & Share sheet
             └── reminders.ts    # Local scheduled notifications with Expo Go safe fallback
+
+```
+
+---
+
+## 4. Feature Ownership (Vertical Slices)
+
+* **Plots, Receipts, Polls, Complaints, Auth, Real-Time & Theme Infrastructure (Priyansh):**
+* `backend/models/Plot.js`, `backend/routes/plots.js`, `society-app/src/app/index.tsx`
+* `backend/models/Receipt.js`, `backend/routes/receipts.js`, `society-app/src/app/receipts.tsx`, `society-app/src/services/pdfReceipt.ts`
+* `backend/models/Poll.js`, `backend/routes/polls.js`, `society-app/src/app/polls.tsx`
+* `backend/models/Complaint.js`, `backend/routes/complaints.js`, `society-app/src/app/complaints.tsx`
+* `backend/routes/auth.js`, `backend/middleware/adminAuth.js`, `backend/middleware/residentAuth.js`, `backend/utils/plotHelper.js`
+* `society-app/src/theme.ts`, `society-app/src/config/api.ts`, `society-app/src/context/AuthContext.tsx`, `society-app/src/context/ThemeContext.tsx`, `society-app/src/components/AppInput.tsx`, `society-app/src/components/PlotLoginModal.tsx`
+
+
+* **Meetings & Event Invites (Dhruval):**
+* `backend/models/Event.js`, `backend/routes/events.js`, `society-app/src/app/events.tsx`, `society-app/src/services/reminders.ts`
+
+
+* **Shared Files (Coordinate before editing):**
+* `society-app/src/app/_layout.tsx`, `backend/server.js`, `society-app/app.json`, `society-app/eas.json`, `society-app/tsconfig.json`, `ROADMAP.md`
+
+
+
+---
+
+## 5. Authentication & Role Gating
+
+* **Committee Admin Actions:**
+1. Call `const { isAdmin, adminPin } = useAuth();` **inside** the screen component body.
+2. Hide admin write forms, creation buttons (`+ New Receipt`), and aggregate financial totals (`Total Recorded` strip in `receipts.tsx`) behind `{isAdmin && (...)}`.
+3. Include `'x-admin-pin': adminPin` in the `headers` object of admin `POST` / `PUT` / `DELETE` / `PATCH` `fetch` requests.
+
+
+* **Resident Plot Actions (`AuthContext` + `requireResident`):**
+1. Call `const { isResidentLoggedIn, residentPlotNo, residentToken, openLoginModal } = useAuth();` inside the screen component.
+2. If `!isResidentLoggedIn`, prompt the user and call `openLoginModal()` instead of requiring manual plot typing.
+3. Send `Authorization: `Bearer ${residentToken}`` in protected resident endpoints (`PATCH /api/events/:id/rsvp`, `POST /api/polls/:id/vote`, `GET/POST /api/complaints`). Backend middleware derives `req.resident.plotNo` directly from the verified token.
+
+
+* **Backend Configuration:** `ADMIN_PIN` (and optional `JWT_SECRET`) must be set in both local `backend/.env` and Render's **Environment Variables** dashboard.
+
+---
+
+## 6. Technical Quirks & Conventions
+
+* **Resident UX & Terminology:** Resident-facing flows (login, RSVPs, receipt downloads, polls, complaints) must use large touch targets, plain language, and zero manual plot typing once signed in. Keep `"Plot"` terminology in screens until the society committee approves switching to `"House"`.
+* **Nested Plot Schema (`Plot.js`):** Plot records store `plotStatus` (`"Occupied - Owner" | "Occupied - Tenant" | "Vacant House" | "Open Plot"`), nested `owner: { name, phone, city }`, nested `tenant: { name, phone }`, and `vehicles: string[]`. Always preserve this nested structure in `plots.js` and `index.tsx`.
+* **Atomic Poll Votes (`polls.js`):** Never use `poll.save()` for votes (concurrent taps trigger Mongoose `VersionError`). Always use atomic `$pull` + `findOneAndUpdate(..., { $addToSet: ... })`.
+* **Real-Time Socket.IO Sync (`server.js`, `polls.tsx`, `complaints.tsx`):**
+* Backend wraps Express in `http.createServer(app)`, attaches `new Server(server, { cors: { origin: "*" } })`, stores `app.set("io", io)`, and calls `server.listen(PORT)` inside `mongoose.connect(...).then(...)`.
+* Frontend derives `SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "")`, connects inside `useFocusEffect`, listens for `polls:updated` / `complaints:updated`, and keeps a lightweight fallback polling interval + `RefreshControl`.
+
+
+* **No Nested `FlatList` inside `ScrollView`:** Avoid putting `FlatList` inside a parent `ScrollView` (triggers React Native `VirtualizedList` crashes); use `.map()` inside `ScrollView` or a standalone `FlatList`.
+* **Keyboard Avoidance on Long Lists (`complaints.tsx`):** Wrap screens with inline reply inputs in `KeyboardAvoidingView` (`behavior={Platform.OS === "ios" ? "padding" : "height"}`) with `keyboardShouldPersistTaps="handled"` and generous bottom padding (`paddingBottom: 140`).
+* **Automatic OTA Update Check (`_layout.tsx`):** `RootLayout` runs `Updates.checkForUpdateAsync()` on mount and whenever `AppState` transitions to `"active"` (skipped when `__DEV__` or `!Updates.isEnabled`), downloading updates and prompting a one-tap `Updates.reloadAsync()`.
+* **Safe JSON Parsing on API Calls:** Always parse responses safely (`res.text()` wrapped in `try/catch` `JSON.parse`) so Render cold starts or 404 HTML responses display a clean alert instead of crashing `res.json()`.
+* **Styling & Dynamic Dark Mode (`ThemeContext` & `theme.ts`):** Always consume `const { colors, sharedStyles } = useTheme();` and memoize styles via `useMemo(() => createStyles(colors), [colors])` (never import static `colors` directly in screens).
+* **API URLs (`config/api.ts`):** Import `API_BASE_URL` from `src/config/api.ts` instead of reading `process.env.EXPO_PUBLIC_API_URL` directly in screens, ensuring OTA builds always resolve to `https://dc-krishna.onrender.com/api`.
+* **Android Input Legibility (`AppInput.tsx`):** Always use `<AppInput>` instead of raw `<TextInput>` so placeholder text and typed input remain clearly legible on Android in both light and dark modes.
+* **Centered Modals:** Wrap popup modals in `<KeyboardAvoidingView style={styles.modalOverlay}>` → `<View style={styles.modalBox}>` → `<ScrollView>` (do not nest duplicate `modalOverlay` views).
+* **Mongoose 8+ Hooks (`Plot.js`):** Synchronous `pre("save")` hooks must **not** accept or invoke `next()`; mutate `this` directly inside `function () { ... }`.
+* **PDF Generation & Download (`pdfReceipt.ts`):** Uses `Print.printToFileAsync({ html, base64: true })` via `expo-file-system/legacy`. `generateAndShareReceipt` writes to `FileSystem.cacheDirectory` and opens `Sharing.shareAsync`; `downloadReceiptPdf` uses Android's `StorageAccessFramework` so residents can save receipts directly to a chosen folder without extra native packages.
+* **Notifications (`reminders.ts`):** Custom Android notification channels are skipped inside Expo Go (`Constants.appOwnership === 'expo'`) to avoid `NullPointerException`, and enabled automatically in standalone EAS APK builds.
+* **Environment Variables:** `society-app/.env` and `backend/.env` are gitignored. Every collaborator must maintain local `.env` files with `EXPO_PUBLIC_API_URL=https://dc-krishna.onrender.com/api` (frontend) and `ADMIN_PIN=<pin>` (backend).
+
+---
+
+## 7. Common Commands
+
+* **Run backend locally:**
+
+```bash
+cd backend && node server.js
+
+```
+
+* **Run app locally (Expo Go):**
+
+```bash
+cd society-app && npx expo start
+
+```
+
+* **Push live JS/UI updates to installed APKs (OTA):**
+
+```bash
+cd society-app && npx eas-cli update --branch preview --platform android --message "Describe change"
+
+```
+
+* **Build a new Android APK (needed when adding native packages like datetimepicker or editing app.json):**
+
+```bash
+cd society-app && npx eas-cli build -p android --profile preview
+
+```
+
+```
+
+To commit and push the updated file:
+
+```bash
+git add CONTEXT.md
+git commit -m "docs: update CONTEXT.md with redesigned Receipts ledger, filters, and admin-only totals"
+git push origin main
+
+```

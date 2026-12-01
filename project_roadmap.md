@@ -20,13 +20,17 @@ This document tracks completed milestones, immediate next steps, and future enha
 - Committee Admin **Edit** and **Delete** controls on plot cards in `PlotDirectoryScreen`.
 - Automatic EAS OTA update checker on app launch and foreground resume with a one-tap **Update Now** prompt.
 
+### D. Receipts Ledger UI, Search & Filters, and Admin Totals (Live)
+- Centered **`+ New Receipt`** modal for Committee Admins with preset/custom purpose selection, 2×2 payment mode selector (`UPI`, `Cash`, `Cheque`, `Bank Transfer`), and direct **Save** flow.
+- Admin-only **Total Recorded** collection summary strip (`isAdmin`-gated).
+- Instant search bar with clear button, pull-to-refresh, and quick filter pills (*All Receipts*, *My Plot*, *UPI*, *Cash / Cheque / Bank*).
+
 ---
 
 ## 2. Immediate Next Up (V2.1)
 
-### A. Receipt Download Privacy & Filter (`receipts.tsx`)
+### A. Receipt Download Privacy (`receipts.tsx`)
 - **Restricted PDF Download / Share:** Keep the full receipts ledger visible for transparency, but allow residents to **Download PDF** or **Share** only receipts belonging to their signed-in `plotNo` (while Committee Admins can download/share any receipt).
-- **Receipts Filter:** Add a toggle pill (*All Receipts* vs. *My Plot Receipts*) at the top of the Receipts screen so residents can quickly view their own payment history.
 
 ### B. Admin Plot Password Reset UI (`index.tsx`)
 - Wire the existing `POST /api/auth/reset-plot-password` endpoint to a **Reset Password** action inside the Admin plot card / edit modal so committee members can clear a forgotten password and let a resident re-claim their plot.
