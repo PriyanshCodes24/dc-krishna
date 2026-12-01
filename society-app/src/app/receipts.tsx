@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,11 @@ import {
   Alert,
   ScrollView,
   Modal,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+  RefreshControl,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -35,27 +40,49 @@ const PURPOSE_OPTIONS = [
   "Other (Custom)...",
 ] as const;
 
+type PaymentMode = "UPI" | "Cash" | "Cheque" | "Bank Transfer";
+
+const PAYMENT_MODES: {
+  value: PaymentMode;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { value: "UPI", icon: "phone-portrait-outline" },
+  { value: "Cash", icon: "cash-outline" },
+  { value: "Cheque", icon: "document-text-outline" },
+  { value: "Bank Transfer", icon: "business-outline" },
+];
+
 interface Receipt extends ReceiptData {
   _id: string;
 }
 
+type ReceiptFilter = "ALL" | "MY_PLOT" | "UPI" | "OTHER_MODE";
+
 export default function ReceiptsScreen() {
-  const { isAdmin, adminPin } = useAuth();
+  const { isAdmin, adminPin, residentPlotNo } = useAuth();
   const { colors, sharedStyles } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<ReceiptFilter>("ALL");
+
+  // Admin modal & form states
+  const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [purposeModalVisible, setPurposeModalVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [busyReceiptId, setBusyReceiptId] = useState<string | null>(null);
+
   const [plotNo, setPlotNo] = useState("");
   const [payerName, setPayerName] = useState("");
   const [selectedPurpose, setSelectedPurpose] = useState<string>(
     "Annual Maintenance 2026",
   );
   const [customPurpose, setCustomPurpose] = useState("");
-  const [purposeModalVisible, setPurposeModalVisible] = useState(false);
   const [amount, setAmount] = useState("");
-  const [paymentMode, setPaymentMode] = useState<
-    "UPI" | "Cash" | "Cheque" | "Bank Transfer"
-  >("UPI");
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
   const [transactionRef, setTransactionRef] = useState("");
 
   const isCustomPurpose = selectedPurpose === "Other (Custom)...";
@@ -63,25 +90,65 @@ export default function ReceiptsScreen() {
     ? customPurpose.trim()
     : selectedPurpose;
 
-  const fetchReceipts = async () => {
+  const resetForm = () => {
+    setPlotNo("");
+    setPayerName("");
+    setSelectedPurpose("Annual Maintenance 2026");
+    setCustomPurpose("");
+    setAmount("");
+    setPaymentMode("UPI");
+    setTransactionRef("");
+  };
+
+  const closeCreateModal = () => {
+    if (submitting) return;
+    setCreateModalVisible(false);
+    resetForm();
+  };
+
+  const fetchReceipts = useCallback(async (isPullRefresh = false) => {
+    if (isPullRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const res = await fetch(API_URL);
-      const data = await res.json();
+      const res = await fetch(`${API_URL}?t=${Date.now()}`);
+      const rawText = await res.text();
+      if (!res.ok) return;
+
+      const data: Receipt[] = JSON.parse(rawText);
       setReceipts(data);
     } catch (err) {
-      console.error(err);
+      console.error("Error fetching receipts:", err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchReceipts();
-  }, []);
+  }, [fetchReceipts]);
 
-  const handleCreateAndShare = async () => {
-    if (!plotNo.trim() || !payerName.trim() || !amount.trim()) {
+  const handleSaveReceipt = async () => {
+    const cleanPlot = plotNo.trim().toUpperCase();
+    const cleanPayer = payerName.trim();
+    const numericAmount = Number(amount.trim());
+
+    if (!cleanPlot || !cleanPayer || !amount.trim()) {
       Alert.alert(
         "Missing Info",
         "Plot No, Payer Name, and Amount are required.",
+      );
+      return;
+    }
+
+    if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+      Alert.alert(
+        "Invalid Amount",
+        "Please enter a valid amount greater than ₹0.",
       );
       return;
     }
@@ -91,6 +158,7 @@ export default function ReceiptsScreen() {
       return;
     }
 
+    setSubmitting(true);
     try {
       const res = await fetch(API_URL, {
         method: "POST",
@@ -99,72 +167,427 @@ export default function ReceiptsScreen() {
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
-          plotNo: plotNo.trim(),
-          payerName: payerName.trim(),
+          plotNo: cleanPlot,
+          payerName: cleanPayer,
           category: "Maintenance",
           purpose: finalPurpose,
-          amount: Number(amount),
+          amount: numericAmount,
           paymentMode,
           transactionRef: transactionRef.trim(),
         }),
       });
 
-      const saved: Receipt = await res.json();
-      if (!res.ok)
-        throw new Error((saved as any).error || "Failed to create receipt");
+      const rawText = await res.text();
+      let saved: any = {};
+      try {
+        saved = JSON.parse(rawText);
+      } catch {
+        throw new Error("Server is waking up. Please try again in a moment.");
+      }
 
-      setPlotNo("");
-      setPayerName("");
-      setCustomPurpose("");
-      setAmount("");
-      setTransactionRef("");
+      if (!res.ok) {
+        throw new Error(saved.error || "Failed to save receipt");
+      }
+
+      setCreateModalVisible(false);
+      resetForm();
       fetchReceipts();
-
-      await generateAndShareReceipt(saved);
+      Alert.alert(
+        "Receipt Saved",
+        `Receipt ${saved.receiptNo || ""} for Plot ${cleanPlot} has been saved.`,
+      );
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      Alert.alert("Could Not Save", err.message || "Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleDownload = async (receipt: Receipt) => {
+    setBusyReceiptId(receipt._id);
     try {
       await downloadReceiptPdf(receipt);
     } catch (err: any) {
       Alert.alert("Download Failed", err.message || "Could not save PDF.");
+    } finally {
+      setBusyReceiptId(null);
     }
   };
 
   const handleShare = async (receipt: Receipt) => {
+    setBusyReceiptId(receipt._id);
     try {
       await generateAndShareReceipt(receipt);
     } catch (err: any) {
       Alert.alert("Share Failed", err.message || "Could not share PDF.");
+    } finally {
+      setBusyReceiptId(null);
     }
   };
 
+  const filteredReceipts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return receipts.filter((r) => {
+      const matchesSearch =
+        !q ||
+        r.plotNo.toLowerCase().includes(q) ||
+        r.payerName.toLowerCase().includes(q) ||
+        (r.receiptNo || "").toLowerCase().includes(q) ||
+        r.purpose.toLowerCase().includes(q);
+
+      if (!matchesSearch) return false;
+
+      if (filter === "MY_PLOT" && residentPlotNo) {
+        return r.plotNo.toUpperCase() === residentPlotNo.toUpperCase();
+      }
+      if (filter === "UPI") return r.paymentMode === "UPI";
+      if (filter === "OTHER_MODE") return r.paymentMode !== "UPI";
+      return true;
+    });
+  }, [receipts, search, filter, residentPlotNo]);
+
+  const totalCollected = useMemo(
+    () =>
+      filteredReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+    [filteredReceipts],
+  );
+
+  if (loading && receipts.length === 0) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={styles.loadingText}>Loading maintenance receipts...</Text>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <SafeAreaView style={sharedStyles.screenContainer}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+      {/* Top Header Row — Spacious & Balanced */}
+      <View style={styles.headerRow}>
+        <View style={styles.titleGroup}>
+          <Text
+            style={styles.header}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+          >
+            Maintenance Receipts
+          </Text>
+          <Text style={styles.subHeaderLabel}>Society Payment Ledger</Text>
+        </View>
+
         {isAdmin && (
-          <>
-            <Text style={styles.header}>Generate Receipt</Text>
+          <TouchableOpacity
+            style={styles.newReceiptBtn}
+            onPress={() => setCreateModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add" size={16} color="#ffffff" />
+            <Text style={styles.newReceiptBtnText}>New Receipt</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Admin-Only Financial Summary Strip */}
+      {isAdmin && (
+        <View style={styles.summaryStrip}>
+          <View style={styles.summaryLeft}>
+            <View style={styles.summaryIconBox}>
+              <Ionicons name="wallet-outline" size={18} color={colors.success} />
+            </View>
+            <View>
+              <Text style={styles.summaryLabel}>
+                {filter === "MY_PLOT" && residentPlotNo
+                  ? `Plot ${residentPlotNo} Paid`
+                  : "Total Recorded"}
+              </Text>
+              <Text style={styles.summaryValue}>
+                ₹{totalCollected.toLocaleString("en-IN")}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.summaryRight}>
+            <Text style={styles.summaryCountLabel}>Receipts</Text>
+            <Text style={styles.summaryCountValue}>
+              {filteredReceipts.length}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* Search Box with Clear Icon */}
+      <View style={styles.searchWrapper}>
+        <Ionicons
+          name="search-outline"
+          size={18}
+          color={colors.muted}
+          style={styles.searchIcon}
+        />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search plot, payer, receipt no, or purpose..."
+          placeholderTextColor={colors.muted}
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+        />
+        {search.length > 0 && (
+          <TouchableOpacity
+            onPress={() => setSearch("")}
+            style={styles.clearBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close-circle" size={18} color={colors.muted} />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Filter Pills */}
+      <View style={styles.filterContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
+          {(
+            [
+              { key: "ALL", label: "All Receipts" },
+              ...(residentPlotNo
+                ? [
+                    {
+                      key: "MY_PLOT" as const,
+                      label: `My Plot (${residentPlotNo})`,
+                    },
+                  ]
+                : []),
+              { key: "UPI", label: "UPI" },
+              { key: "OTHER_MODE", label: "Cash / Cheque / Bank" },
+            ] as const
+          ).map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.filterPill, active && styles.filterPillActive]}
+                onPress={() => setFilter(tab.key)}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    active && styles.filterPillTextActive,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Receipts Feed */}
+      <FlatList
+        data={filteredReceipts}
+        keyExtractor={(item: Receipt) => item._id}
+        contentContainerStyle={{ paddingBottom: 32 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchReceipts(true)}
+            colors={[colors.accent]}
+            tintColor={colors.accent}
+          />
+        }
+        ListEmptyComponent={
+          <View style={[sharedStyles.card, styles.emptyCard]}>
+            <Ionicons name="receipt-outline" size={34} color={colors.muted} />
+            <Text style={styles.emptyTitle}>No receipts found</Text>
+            <Text style={styles.emptySub}>
+              {search.trim() || filter !== "ALL"
+                ? "Try clearing your search or switching filter tabs above."
+                : "No maintenance receipts have been issued yet."}
+            </Text>
+          </View>
+        }
+        renderItem={({ item }: { item: Receipt }) => {
+          const isBusy = busyReceiptId === item._id;
+          const formattedDate = item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })
+            : null;
+
+          return (
             <View style={sharedStyles.card}>
-              <Text style={styles.label}>Plot No</Text>
+              {/* Top Row: Plot Pill + Receipt No & Amount */}
+              <View style={styles.cardTopRow}>
+                <View style={styles.rcpBadgeGroup}>
+                  <View style={styles.plotPill}>
+                    <Text style={styles.plotPillText}>Plot {item.plotNo}</Text>
+                  </View>
+                  <Text style={styles.rcpNo}>{item.receiptNo}</Text>
+                </View>
+
+                <View style={styles.amountPill}>
+                  <Text style={styles.amountText}>
+                    ₹{item.amount.toLocaleString("en-IN")}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Payer Name & Purpose */}
+              <Text style={styles.payer}>{item.payerName}</Text>
+
+              <View style={styles.purposeRow}>
+                <Ionicons
+                  name="pricetag-outline"
+                  size={13}
+                  color={colors.textSecondary}
+                />
+                <Text style={styles.purposeText}>{item.purpose}</Text>
+              </View>
+
+              {/* Payment Meta Strip */}
+              <View style={styles.metaStrip}>
+                <View style={styles.metaItem}>
+                  <Ionicons
+                    name={
+                      item.paymentMode === "UPI"
+                        ? "phone-portrait-outline"
+                        : item.paymentMode === "Cash"
+                          ? "cash-outline"
+                          : "card-outline"
+                    }
+                    size={13}
+                    color={colors.muted}
+                  />
+                  <Text style={styles.metaText}>{item.paymentMode}</Text>
+                </View>
+
+                {formattedDate && (
+                  <View style={styles.metaItem}>
+                    <Ionicons
+                      name="calendar-outline"
+                      size={13}
+                      color={colors.muted}
+                    />
+                    <Text style={styles.metaText}>{formattedDate}</Text>
+                  </View>
+                )}
+
+                {item.transactionRef ? (
+                  <View style={styles.refChip}>
+                    <Text numberOfLines={1} style={styles.refChipText}>
+                      Ref: {item.transactionRef}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {/* Action Buttons */}
+              <View style={styles.cardActions}>
+                <TouchableOpacity
+                  style={styles.downloadBtn}
+                  activeOpacity={0.85}
+                  disabled={isBusy}
+                  onPress={() => handleDownload(item)}
+                >
+                  {isBusy ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="download-outline"
+                        size={16}
+                        color="#ffffff"
+                      />
+                      <Text style={styles.downloadText}>Download PDF</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareBtn}
+                  activeOpacity={0.85}
+                  disabled={isBusy}
+                  onPress={() => handleShare(item)}
+                >
+                  <Ionicons
+                    name="share-social-outline"
+                    size={16}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.shareText}>Share</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          );
+        }}
+      />
+
+      {/* Admin Generate Receipt Modal */}
+      <Modal
+        visible={createModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCreateModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalBox}>
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalIconWrap}>
+                  <Ionicons name="receipt" size={18} color={colors.success} />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>Issue Digital Receipt</Text>
+                  <Text style={styles.modalSubtitle}>Krishna Wing</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={closeCreateModal}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
+              <Text style={styles.sectionHeading}>RESIDENT DETAILS</Text>
+
+              <Text style={styles.label}>Plot Number *</Text>
               <AppInput
-                placeholder="e.g. A14 or B113"
+                placeholder="e.g. A14 or B75"
                 value={plotNo}
                 onChangeText={setPlotNo}
                 autoCapitalize="characters"
+                maxLength={6}
               />
 
-              <Text style={styles.label}>Received From</Text>
+              <Text style={styles.label}>Received From (Full Name) *</Text>
               <AppInput
                 placeholder="e.g. Rajeshbhai Patel"
                 value={payerName}
                 onChangeText={setPayerName}
               />
 
-              <Text style={styles.label}>Purpose</Text>
+              <Text style={styles.sectionHeading}>PAYMENT DETAILS</Text>
+
+              <Text style={styles.label}>Purpose *</Text>
               <TouchableOpacity
                 style={styles.dropdownBtn}
                 onPress={() => setPurposeModalVisible(true)}
@@ -186,7 +609,7 @@ export default function ReceiptsScreen() {
                 />
               )}
 
-              <Text style={styles.label}>Amount (₹)</Text>
+              <Text style={styles.label}>Amount (₹) *</Text>
               <AppInput
                 placeholder="e.g. 5000"
                 keyboardType="numeric"
@@ -194,105 +617,81 @@ export default function ReceiptsScreen() {
                 onChangeText={setAmount}
               />
 
-              <Text style={styles.label}>Payment Mode</Text>
-              <View style={styles.row}>
-                {(["UPI", "Cash", "Cheque", "Bank Transfer"] as const).map(
-                  (mode) => (
+              <Text style={styles.label}>Payment Mode *</Text>
+              <View style={styles.modeGrid}>
+                {PAYMENT_MODES.map((m) => {
+                  const selected = paymentMode === m.value;
+                  return (
                     <TouchableOpacity
-                      key={mode}
+                      key={m.value}
                       style={[
-                        styles.modeBtn,
-                        paymentMode === mode && styles.modeBtnActive,
+                        styles.modeCard,
+                        selected && styles.modeCardActive,
                       ]}
-                      onPress={() => setPaymentMode(mode)}
+                      activeOpacity={0.8}
+                      onPress={() => setPaymentMode(m.value)}
                     >
+                      <Ionicons
+                        name={m.icon}
+                        size={16}
+                        color={selected ? "#ffffff" : colors.primary}
+                      />
                       <Text
-                        style={{
-                          color:
-                            paymentMode === mode
-                              ? "#ffffff"
-                              : colors.textSecondary,
-                          fontSize: 12,
-                          fontWeight: "600",
-                        }}
+                        style={[
+                          styles.modeCardText,
+                          selected && styles.modeCardTextActive,
+                        ]}
                       >
-                        {mode}
+                        {m.value}
                       </Text>
                     </TouchableOpacity>
-                  ),
-                )}
+                  );
+                })}
               </View>
 
-              <Text style={styles.label}>Transaction / Cheque Reference</Text>
+              <Text style={styles.label}>
+                Transaction / Cheque Reference (Optional)
+              </Text>
               <AppInput
-                placeholder="UPI Ref / Cheque No (Optional)"
+                placeholder="UPI Ref ID / Cheque No"
                 value={transactionRef}
                 onChangeText={setTransactionRef}
               />
+            </ScrollView>
+
+            {/* Modal Footer */}
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={closeCreateModal}
+                disabled={submitting}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
-                style={[sharedStyles.primaryBtn, styles.submitBtn]}
-                onPress={handleCreateAndShare}
+                style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
+                onPress={handleSaveReceipt}
+                disabled={submitting}
+                activeOpacity={0.85}
               >
-                <Text style={sharedStyles.primaryBtnText}>
-                  Save & Share PDF Receipt
-                </Text>
+                {submitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={18}
+                      color="#ffffff"
+                    />
+                    <Text style={styles.submitBtnText}>Save</Text>
+                  </>
+                )}
               </TouchableOpacity>
             </View>
-          </>
-        )}
-
-        <Text style={styles.subHeader}>
-          Recent Receipts ({receipts.length})
-        </Text>
-        <FlatList
-          data={receipts}
-          scrollEnabled={false}
-          keyExtractor={(item: Receipt) => item._id}
-          renderItem={({ item }: { item: Receipt }) => (
-            <View style={sharedStyles.card}>
-              <View style={styles.cardRow}>
-                <Text style={styles.rcpNo}>
-                  {item.receiptNo} • Plot {item.plotNo}
-                </Text>
-                <Text style={styles.amount}>
-                  ₹{item.amount.toLocaleString("en-IN")}
-                </Text>
-              </View>
-              <Text style={styles.payer}>{item.payerName}</Text>
-              <Text style={styles.meta}>
-                {item.purpose} • {item.paymentMode}
-              </Text>
-
-              <View style={styles.cardActions}>
-                <TouchableOpacity
-                  style={styles.downloadBtn}
-                  onPress={() => handleDownload(item)}
-                >
-                  <Ionicons
-                    name="download-outline"
-                    size={16}
-                    color="#ffffff"
-                  />
-                  <Text style={styles.downloadText}>Download PDF</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.shareBtn}
-                  onPress={() => handleShare(item)}
-                >
-                  <Ionicons
-                    name="share-social-outline"
-                    size={16}
-                    color={colors.primary}
-                  />
-                  <Text style={styles.shareText}>Share</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-        />
-      </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* Purpose Selection Dropdown Modal */}
       <Modal
@@ -307,17 +706,17 @@ export default function ReceiptsScreen() {
           onPress={() => setPurposeModalVisible(false)}
         >
           <View
-            style={styles.modalBox}
+            style={styles.purposeModalBox}
             onStartShouldSetResponder={() => true}
           >
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Purpose</Text>
+            <View style={styles.purposeModalHeader}>
+              <Text style={styles.modalTitle}>Select Payment Purpose</Text>
               <TouchableOpacity onPress={() => setPurposeModalVisible(false)}>
                 <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 340 }}>
+            <ScrollView style={{ maxHeight: 350 }}>
               {PURPOSE_OPTIONS.map((option) => {
                 const isSelected = selectedPurpose === option;
                 return (
@@ -363,88 +762,254 @@ export default function ReceiptsScreen() {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    header: {
-      fontSize: 22,
-      fontWeight: "700",
-      marginVertical: spacing.md,
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: spacing.xl,
+    },
+    loadingText: {
+      marginTop: spacing.md,
+      fontSize: 15,
+      fontWeight: "600",
       color: colors.text,
     },
-    subHeader: {
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 14,
+      marginTop: spacing.md,
+      marginBottom: spacing.md,
+    },
+    titleGroup: {
+      flex: 1,
+      flexShrink: 1,
+    },
+    header: {
       fontSize: 18,
       fontWeight: "700",
-      marginTop: spacing.md,
-      marginBottom: spacing.sm,
       color: colors.text,
     },
-    label: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: colors.textSecondary,
-      marginBottom: spacing.xs,
+    subHeaderLabel: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 2,
     },
-    dropdownBtn: {
+    newReceiptBtn: {
+      flexShrink: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.success,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: radius.md,
+    },
+    newReceiptBtnText: {
+      color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    summaryStrip: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginBottom: spacing.sm,
+    },
+    summaryLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    summaryIconBox: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.md,
+      backgroundColor: colors.successLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    summaryLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    summaryValue: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: colors.success,
+    },
+    summaryRight: {
+      alignItems: "flex-end",
+    },
+    summaryCountLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    summaryCountValue: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    searchWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: radius.md,
       paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      backgroundColor: colors.inputBg,
-      marginBottom: spacing.md,
+      marginBottom: spacing.sm,
     },
-    dropdownText: {
-      fontSize: 15,
+    searchIcon: {
+      marginRight: 8,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 10,
+      fontSize: 14,
       color: colors.text,
-      fontWeight: "500",
     },
-    row: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: spacing.sm,
+    clearBtn: {
+      paddingLeft: 6,
+    },
+    filterContainer: {
       marginBottom: spacing.md,
     },
-    modeBtn: {
+    filterScroll: {
+      flexDirection: "row",
+      gap: spacing.sm,
+    },
+    filterPill: {
+      backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.inputBg,
-      paddingHorizontal: 10,
+      paddingHorizontal: 14,
       paddingVertical: 6,
-      borderRadius: radius.md,
+      borderRadius: radius.full,
     },
-    modeBtnActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
+    filterPillActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
-    submitBtn: {
-      backgroundColor: colors.success,
-      marginTop: spacing.xs,
+    filterPillText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
     },
-    cardRow: {
+    filterPillTextActive: {
+      color: "#ffffff",
+    },
+    emptyCard: {
+      alignItems: "center",
+      paddingVertical: spacing.xl,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: spacing.sm,
+    },
+    emptySub: {
+      fontSize: 13,
+      color: colors.muted,
+      marginTop: 4,
+      textAlign: "center",
+    },
+    cardTopRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      marginBottom: 8,
+    },
+    rcpBadgeGroup: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    plotPill: {
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+    },
+    plotPillText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.primary,
     },
     rcpNo: {
       fontWeight: "700",
-      color: colors.primary,
-      fontSize: 14,
+      color: colors.muted,
+      fontSize: 12,
     },
-    amount: {
+    amountPill: {
+      backgroundColor: colors.successLight,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: radius.sm,
+    },
+    amountText: {
       fontWeight: "800",
       color: colors.success,
-      fontSize: 16,
+      fontSize: 15,
     },
     payer: {
-      fontWeight: "600",
+      fontSize: 16,
+      fontWeight: "700",
       color: colors.text,
-      marginTop: 2,
     },
-    meta: {
-      color: colors.muted,
+    purposeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginTop: 4,
+    },
+    purposeText: {
       fontSize: 13,
-      marginTop: 2,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    metaStrip: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 10,
+      marginTop: 8,
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    metaItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    metaText: {
+      fontSize: 12,
+      color: colors.muted,
+      fontWeight: "500",
+    },
+    refChip: {
+      backgroundColor: colors.inputBg,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: radius.sm,
+      maxWidth: 160,
+    },
+    refChipText: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      fontWeight: "600",
     },
     cardActions: {
       flexDirection: "row",
@@ -452,7 +1017,7 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: spacing.md,
     },
     downloadBtn: {
-      flex: 1,
+      flex: 1.3,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -463,7 +1028,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     downloadText: {
       color: "#ffffff",
-      fontWeight: "600",
+      fontWeight: "700",
       fontSize: 13,
     },
     shareBtn: {
@@ -478,24 +1043,186 @@ const createStyles = (colors: ThemeColors) =>
     },
     shareText: {
       color: colors.primary,
-      fontWeight: "600",
+      fontWeight: "700",
       fontSize: 13,
     },
     modalOverlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.55)",
+      backgroundColor: "rgba(15, 23, 42, 0.6)",
       justifyContent: "center",
-      paddingHorizontal: spacing.lg,
+      alignItems: "center",
+      paddingHorizontal: 18,
     },
     modalBox: {
+      width: "100%",
+      maxWidth: 430,
+      maxHeight: "88%",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      overflow: "hidden",
+      elevation: 10,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.2,
+      shadowRadius: 14,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 18,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalHeaderLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    modalIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      backgroundColor: colors.successLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    modalSubtitle: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 1,
+    },
+    modalCloseBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.full,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalBody: {
+      padding: 18,
+      paddingBottom: 8,
+    },
+    sectionHeading: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      color: colors.primary,
+      marginBottom: 8,
+      marginTop: 4,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: 5,
+    },
+    dropdownBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      backgroundColor: colors.inputBg,
+      marginBottom: spacing.md,
+    },
+    dropdownText: {
+      fontSize: 14,
+      color: colors.text,
+      fontWeight: "600",
+    },
+    modeGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: spacing.md,
+    },
+    modeCard: {
+      width: "48.5%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.inputBg,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: radius.md,
+    },
+    modeCardActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    modeCardText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    modeCardTextActive: {
+      color: "#ffffff",
+      fontWeight: "700",
+    },
+    modalFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    cancelBtn: {
+      flex: 1,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cancelText: {
+      color: colors.textSecondary,
+      fontWeight: "600",
+      fontSize: 14,
+    },
+    submitBtn: {
+      flex: 1.6,
+      flexDirection: "row",
+      gap: 6,
+      backgroundColor: colors.success,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    submitBtnText: {
+      color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 14,
+    },
+    purposeModalBox: {
+      width: "100%",
+      maxWidth: 400,
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: radius.lg,
       padding: spacing.md,
-      elevation: 6,
+      elevation: 12,
     },
-    modalHeader: {
+    purposeModalHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
@@ -503,11 +1230,6 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: spacing.xs,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
-    },
-    modalTitle: {
-      fontSize: 16,
-      fontWeight: "700",
-      color: colors.text,
     },
     optionItem: {
       flexDirection: "row",
