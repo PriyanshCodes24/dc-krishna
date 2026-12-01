@@ -1,15 +1,32 @@
 const express = require("express");
 const Plot = require("../models/Plot");
 const requireAdmin = require("../middleware/adminAuth");
-const { normalizePlotNo, isValidKrishnaFormat } = require("../utils/plotHelper");
+const {
+  normalizePlotNo,
+  isValidKrishnaFormat,
+} = require("../utils/plotHelper");
 
 const router = express.Router();
 
+const parseVehicles = (raw) => {
+  if (Array.isArray(raw)) {
+    return raw.map((v) => String(v).trim().toUpperCase()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split(",")
+      .map((v) => v.trim().toUpperCase())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+// Get all plots sorted naturally (A1..A50, B1..B130)
 router.get("/", async (req, res) => {
   try {
     const plots = await Plot.find().lean();
     plots.sort((a, b) =>
-      a.plotNo.localeCompare(b.plotNo, undefined, { numeric: true })
+      a.plotNo.localeCompare(b.plotNo, undefined, { numeric: true }),
     );
     res.json(plots);
   } catch (err) {
@@ -17,6 +34,7 @@ router.get("/", async (req, res) => {
   }
 });
 
+// Add a new Krishna wing plot (Admin only)
 router.post("/", requireAdmin, async (req, res) => {
   try {
     const normalized = normalizePlotNo(req.body.plotNo || "");
@@ -34,9 +52,20 @@ router.post("/", requireAdmin, async (req, res) => {
     }
 
     const plot = await Plot.create({
-      ...req.body,
       plotNo: normalized,
+      plotStatus: req.body.plotStatus || "Occupied - Owner",
+      owner: {
+        name: req.body.owner?.name?.trim() || "",
+        phone: req.body.owner?.phone?.trim() || "",
+        city: req.body.owner?.city?.trim() || "",
+      },
+      tenant: {
+        name: req.body.tenant?.name?.trim() || "",
+        phone: req.body.tenant?.phone?.trim() || "",
+      },
+      vehicles: parseVehicles(req.body.vehicles),
     });
+
     res.status(201).json(plot);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -46,11 +75,10 @@ router.post("/", requireAdmin, async (req, res) => {
 // Edit an existing plot (Admin only)
 router.put("/:id", requireAdmin, async (req, res) => {
   try {
-    const updates = { ...req.body };
-    delete updates.passwordHash; // Never overwrite password hash from edit form
+    const updates = {};
 
-    if (updates.plotNo) {
-      const normalized = normalizePlotNo(updates.plotNo);
+    if (req.body.plotNo) {
+      const normalized = normalizePlotNo(req.body.plotNo);
       if (!isValidKrishnaFormat(normalized)) {
         return res.status(400).json({
           error: "Only Krishna wing plots (A1–A50 or B1–B130) are allowed.",
@@ -68,10 +96,33 @@ router.put("/:id", requireAdmin, async (req, res) => {
       updates.plotNo = normalized;
     }
 
+    if (req.body.plotStatus) {
+      updates.plotStatus = req.body.plotStatus;
+    }
+
+    if (req.body.owner) {
+      updates.owner = {
+        name: req.body.owner.name?.trim() || "",
+        phone: req.body.owner.phone?.trim() || "",
+        city: req.body.owner.city?.trim() || "",
+      };
+    }
+
+    if (req.body.tenant) {
+      updates.tenant = {
+        name: req.body.tenant.name?.trim() || "",
+        phone: req.body.tenant.phone?.trim() || "",
+      };
+    }
+
+    if (req.body.vehicles !== undefined) {
+      updates.vehicles = parseVehicles(req.body.vehicles);
+    }
+
     const updated = await Plot.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     );
 
     if (!updated) {
@@ -84,6 +135,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// Delete a plot (Admin only)
 router.delete("/:id", requireAdmin, async (req, res) => {
   try {
     const deleted = await Plot.findByIdAndDelete(req.params.id);
