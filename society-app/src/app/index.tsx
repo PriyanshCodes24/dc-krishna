@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -12,8 +12,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  RefreshControl,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { AppInput } from "../components/AppInput";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -22,17 +25,37 @@ import { ThemeColors, spacing, radius } from "../theme";
 
 const API_URL = `${API_BASE_URL}/plots`;
 
+type PlotStatus =
+  | "Occupied - Owner"
+  | "Occupied - Tenant"
+  | "Vacant House"
+  | "Open Plot";
+
 interface Plot {
   _id: string;
   plotNo: string;
-  plotStatus:
-    | "Occupied - Owner"
-    | "Occupied - Tenant"
-    | "Vacant House"
-    | "Open Plot";
+  plotStatus: PlotStatus;
   owner: { name: string; phone: string; city?: string };
   tenant?: { name: string; phone: string };
 }
+
+const PLOT_STATUS_OPTIONS: {
+  value: PlotStatus;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { value: "Occupied - Owner", label: "Owner Occupied", icon: "home" },
+  { value: "Occupied - Tenant", label: "Tenant Occupied", icon: "people" },
+  { value: "Vacant House", label: "Vacant House", icon: "key-outline" },
+  { value: "Open Plot", label: "Open Plot", icon: "map-outline" },
+];
+
+const parsePlotOrder = (plotNo: string) => {
+  const clean = plotNo.trim().toUpperCase();
+  const match = clean.match(/^([A-Z]+)-?(\d+)$/);
+  if (!match) return { prefix: clean, num: 0 };
+  return { prefix: match[1], num: Number(match[2]) };
+};
 
 export default function PlotDirectoryScreen() {
   const { colors, sharedStyles } = useTheme();
@@ -40,30 +63,51 @@ export default function PlotDirectoryScreen() {
 
   const [plots, setPlots] = useState<Plot[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [wakingUp, setWakingUp] = useState(false);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"ALL" | "OCCUPIED" | "OPEN">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "OCCUPIED" | "OPEN">(
+    "ALL",
+  );
   const [modalVisible, setModalVisible] = useState(false);
+  const [savingPlot, setSavingPlot] = useState(false);
   const { isAdmin, adminPin } = useAuth();
 
   // Form states
   const [plotNo, setPlotNo] = useState("");
-  const [plotStatus, setPlotStatus] =
-    useState<Plot["plotStatus"]>("Occupied - Owner");
+  const [plotStatus, setPlotStatus] = useState<PlotStatus>("Occupied - Owner");
   const [ownerName, setOwnerName] = useState("");
   const [ownerPhone, setOwnerPhone] = useState("");
   const [tenantName, setTenantName] = useState("");
   const [tenantPhone, setTenantPhone] = useState("");
 
-  const fetchPlots = async () => {
-    setLoading(true);
+  const resetForm = () => {
+    setPlotNo("");
+    setPlotStatus("Occupied - Owner");
+    setOwnerName("");
+    setOwnerPhone("");
+    setTenantName("");
+    setTenantPhone("");
+  };
+
+  const closeModal = () => {
+    if (savingPlot) return;
+    setModalVisible(false);
+    resetForm();
+  };
+
+  const fetchPlots = useCallback(async (isPullRefresh = false) => {
+    if (isPullRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setWakingUp(false);
 
     const slowTimer = setTimeout(() => setWakingUp(true), 3000);
 
     try {
-      const url = `${API_BASE_URL}/plots`;
-      const response = await fetch(url);
+      const response = await fetch(`${API_URL}?t=${Date.now()}`);
       const rawText = await response.text();
 
       if (!response.ok) {
@@ -74,30 +118,62 @@ export default function PlotDirectoryScreen() {
         return;
       }
 
-      const data = JSON.parse(rawText);
-      setPlots(data);
+      const data: Plot[] = JSON.parse(rawText);
+      const sorted = [...data].sort((a, b) => {
+        const pa = parsePlotOrder(a.plotNo);
+        const pb = parsePlotOrder(b.plotNo);
+        if (pa.prefix !== pb.prefix) return pa.prefix.localeCompare(pb.prefix);
+        return pa.num - pb.num;
+      });
+      setPlots(sorted);
     } catch (error) {
       console.error("Error fetching plots:", error);
     } finally {
       clearTimeout(slowTimer);
       setLoading(false);
+      setRefreshing(false);
       setWakingUp(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchPlots();
-  }, []);
+  }, [fetchPlots]);
 
   const handleAddPlot = async () => {
-    if (!plotNo.trim() || !ownerName.trim() || !ownerPhone.trim()) {
+    const cleanPlot = plotNo.trim().toUpperCase();
+    const cleanOwnerName = ownerName.trim();
+    const cleanOwnerPhone = ownerPhone.replace(/\D/g, "");
+    const cleanTenantName = tenantName.trim();
+    const cleanTenantPhone = tenantPhone.replace(/\D/g, "");
+
+    if (!cleanPlot || !cleanOwnerName || !cleanOwnerPhone) {
       Alert.alert(
         "Missing Info",
-        "Plot No, Owner Name, and Phone are required.",
+        "Plot Number, Owner Name, and Owner Mobile Number are required.",
       );
       return;
     }
 
+    if (cleanOwnerPhone.length < 10) {
+      Alert.alert(
+        "Invalid Mobile Number",
+        "Please enter a valid 10-digit Owner mobile number.",
+      );
+      return;
+    }
+
+    if (plotStatus === "Occupied - Tenant") {
+      if (!cleanTenantName || cleanTenantPhone.length < 10) {
+        Alert.alert(
+          "Missing Tenant Info",
+          "Please enter Tenant Name and a valid 10-digit mobile number.",
+        );
+        return;
+      }
+    }
+
+    setSavingPlot(true);
     try {
       const res = await fetch(API_URL, {
         method: "POST",
@@ -106,42 +182,62 @@ export default function PlotDirectoryScreen() {
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
-          plotNo: plotNo.trim(),
+          plotNo: cleanPlot,
           plotStatus,
-          owner: { name: ownerName.trim(), phone: ownerPhone.trim() },
+          owner: { name: cleanOwnerName, phone: cleanOwnerPhone },
           tenant:
             plotStatus === "Occupied - Tenant"
-              ? { name: tenantName.trim(), phone: tenantPhone.trim() }
+              ? { name: cleanTenantName, phone: cleanTenantPhone }
               : { name: "", phone: "" },
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error("Server is waking up. Please try again in a moment.");
+      }
+
       if (!res.ok) throw new Error(data.error || "Failed to save plot");
 
       setModalVisible(false);
-      setPlotNo("");
-      setOwnerName("");
-      setOwnerPhone("");
-      setTenantName("");
-      setTenantPhone("");
+      resetForm();
       fetchPlots();
+      Alert.alert("Plot Added", `Plot ${cleanPlot} has been added to directory.`);
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      Alert.alert("Could Not Save Plot", err.message || "Please try again.");
+    } finally {
+      setSavingPlot(false);
     }
   };
 
-  const filteredPlots = plots.filter((p) => {
-    const matchesSearch =
-      p.plotNo.toLowerCase().includes(search.toLowerCase()) ||
-      p.owner.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.tenant?.name || "").toLowerCase().includes(search.toLowerCase());
+  const filteredPlots = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return plots.filter((p) => {
+      const matchesSearch =
+        !q ||
+        p.plotNo.toLowerCase().includes(q) ||
+        p.owner.name.toLowerCase().includes(q) ||
+        (p.tenant?.name || "").toLowerCase().includes(q) ||
+        p.owner.phone.includes(q);
 
-    if (filter === "OPEN") return matchesSearch && p.plotStatus === "Open Plot";
-    if (filter === "OCCUPIED")
-      return matchesSearch && p.plotStatus.startsWith("Occupied");
-    return matchesSearch;
-  });
+      const matchesStatus =
+        statusFilter === "ALL" ||
+        (statusFilter === "OPEN" && p.plotStatus === "Open Plot") ||
+        (statusFilter === "OCCUPIED" && p.plotStatus.startsWith("Occupied"));
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [plots, search, statusFilter]);
+
+  const hasActiveFilters = search.trim().length > 0 || statusFilter !== "ALL";
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+  };
 
   if (loading && plots.length === 0) {
     return (
@@ -160,62 +256,122 @@ export default function PlotDirectoryScreen() {
   }
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer}>
+    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
       <View style={styles.headerRow}>
-        <Text style={styles.header}>Plot Directory ({plots.length})</Text>
+        <View style={styles.titleGroup}>
+          <Text style={styles.header}>Plot Directory</Text>
+          <View style={styles.countBadge}>
+            <Text style={styles.countBadgeText}>
+              {filteredPlots.length}
+              {filteredPlots.length !== plots.length ? `/${plots.length}` : ""}
+            </Text>
+          </View>
+        </View>
+
         {isAdmin && (
           <TouchableOpacity
             style={styles.addBtn}
             onPress={() => setModalVisible(true)}
+            activeOpacity={0.8}
           >
-            <Text style={styles.addBtnText}>+ Add Plot</Text>
+            <Ionicons name="add" size={16} color="#ffffff" />
+            <Text style={styles.addBtnText}>Add Plot</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      <AppInput
-        style={styles.search}
-        placeholder="Search by plot no (e.g. 12) or name..."
-        value={search}
-        onChangeText={setSearch}
-      />
-
-      {/* Filter Pills */}
-      <View style={styles.filterRow}>
-        {(["ALL", "OCCUPIED", "OPEN"] as const).map((tab) => (
+      {/* Search Box with Leading Icon & Clear Button */}
+      <View style={styles.searchWrapper}>
+        <Ionicons
+          name="search-outline"
+          size={18}
+          color={colors.muted}
+          style={styles.searchIcon}
+        />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search plot (e.g. B75) or resident name..."
+          placeholderTextColor={colors.muted}
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+        />
+        {search.length > 0 && (
           <TouchableOpacity
-            key={tab}
-            style={[styles.pill, filter === tab && styles.pillActive]}
-            onPress={() => setFilter(tab)}
+            onPress={() => setSearch("")}
+            style={styles.clearBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Text
-              style={[styles.pillText, filter === tab && styles.pillTextActive]}
-            >
-              {tab === "ALL"
-                ? "All Plots"
-                : tab === "OCCUPIED"
-                  ? "Occupied"
-                  : "Open Plots"}
-            </Text>
+            <Ionicons name="close-circle" size={18} color={colors.muted} />
           </TouchableOpacity>
-        ))}
+        )}
+      </View>
+
+      {/* Occupancy Status Filter Pills */}
+      <View style={styles.filterRow}>
+        {(
+          [
+            { key: "ALL", label: "All Plots" },
+            { key: "OCCUPIED", label: "Occupied" },
+            { key: "OPEN", label: "Open Plots" },
+          ] as const
+        ).map((item) => {
+          const active = statusFilter === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[styles.pill, active && styles.pillActive]}
+              onPress={() => setStatusFilter(item.key)}
+            >
+              <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       <FlatList
         data={filteredPlots}
         keyExtractor={(item) => item._id}
         contentContainerStyle={{ paddingBottom: 30 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchPlots(true)}
+            colors={[colors.accent]}
+            tintColor={colors.accent}
+          />
+        }
+        ListEmptyComponent={
+          <View style={[sharedStyles.card, styles.emptyCard]}>
+            <Ionicons name="home-outline" size={32} color={colors.muted} />
+            <Text style={styles.emptyTitle}>No matching plots found</Text>
+            <Text style={styles.emptySub}>
+              Try clearing your search or switching status filters.
+            </Text>
+            {hasActiveFilters && (
+              <TouchableOpacity style={styles.resetBtn} onPress={resetFilters}>
+                <Text style={styles.resetBtnText}>Reset Filters</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        }
         renderItem={({ item }) => {
           const isOpenPlot = item.plotStatus === "Open Plot";
-          const contactPhone =
-            item.plotStatus === "Occupied - Tenant" && item.tenant?.phone
-              ? item.tenant.phone
-              : item.owner.phone;
+          const isTenant =
+            item.plotStatus === "Occupied - Tenant" &&
+            Boolean(item.tenant?.phone);
+          const contactPhone = isTenant
+            ? item.tenant!.phone
+            : item.owner.phone;
 
           return (
             <View style={sharedStyles.card}>
               <View style={styles.cardTop}>
                 <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
+
                 <View
                   style={[
                     styles.statusBadge,
@@ -226,26 +382,39 @@ export default function PlotDirectoryScreen() {
                 </View>
               </View>
 
-              <Text style={styles.name}>Owner: {item.owner.name}</Text>
+              <Text style={styles.name}>{item.owner.name}</Text>
+
               {item.plotStatus === "Occupied - Tenant" && item.tenant?.name ? (
                 <Text style={styles.subText}>Tenant: {item.tenant.name}</Text>
               ) : null}
 
+              <View style={styles.phoneRow}>
+                <Ionicons name="call-outline" size={13} color={colors.muted} />
+                <Text style={styles.phoneText}>
+                  {contactPhone} {isTenant ? "(Tenant)" : "(Owner)"}
+                </Text>
+              </View>
+
               <View style={styles.actionRow}>
                 <TouchableOpacity
                   style={styles.callBtn}
+                  activeOpacity={0.8}
                   onPress={() => Linking.openURL(`tel:${contactPhone}`)}
                 >
-                  <Text style={styles.actionText}>Call ({contactPhone})</Text>
+                  <Ionicons name="call" size={15} color="#ffffff" />
+                  <Text style={styles.actionText}>Call</Text>
                 </TouchableOpacity>
+
                 <TouchableOpacity
                   style={styles.waBtn}
+                  activeOpacity={0.8}
                   onPress={() =>
                     Linking.openURL(
                       `https://wa.me/91${contactPhone.replace(/\D/g, "")}`,
                     )
                   }
                 >
+                  <Ionicons name="logo-whatsapp" size={16} color="#ffffff" />
                   <Text style={styles.actionText}>WhatsApp</Text>
                 </TouchableOpacity>
               </View>
@@ -254,105 +423,163 @@ export default function PlotDirectoryScreen() {
         }}
       />
 
-      {/* Add Plot Modal */}
+      {/* Admin Add Plot Modal */}
       <Modal
         visible={modalVisible}
         animationType="fade"
         transparent
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={closeModal}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.modalOverlay}
         >
           <View style={styles.modalBox}>
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalIconWrap}>
+                  <Ionicons name="home" size={18} color={colors.primary} />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>Register New Plot</Text>
+                  <Text style={styles.modalSubtitle}>
+                    Krishna Vibhag
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={closeModal}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.modalTitle}>Add Plot / House</Text>
+              {/* Section 1: Plot & Occupancy */}
+              <Text style={styles.sectionHeading}>PLOT DETAILS</Text>
 
+              <Text style={styles.label}>Plot Number *</Text>
               <AppInput
-                placeholder="Plot Number (e.g. 14 or A-5)"
+                placeholder="e.g. B75"
                 value={plotNo}
                 onChangeText={setPlotNo}
+                autoCapitalize="characters"
+                maxLength={6}
               />
 
-              <Text style={styles.label}>Plot Status:</Text>
-              <View style={styles.statusSelector}>
-                {(
-                  [
-                    "Occupied - Owner",
-                    "Occupied - Tenant",
-                    "Vacant House",
-                    "Open Plot",
-                  ] as const
-                ).map((st) => (
-                  <TouchableOpacity
-                    key={st}
-                    style={[
-                      styles.statusOption,
-                      plotStatus === st && styles.statusOptionActive,
-                    ]}
-                    onPress={() => setPlotStatus(st)}
-                  >
-                    <Text
-                      style={{
-                        color:
-                          plotStatus === st ? "#ffffff" : colors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: "600",
-                      }}
+              <Text style={styles.label}>Occupancy Status *</Text>
+              <View style={styles.statusGrid}>
+                {PLOT_STATUS_OPTIONS.map((opt) => {
+                  const selected = plotStatus === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[
+                        styles.statusCard,
+                        selected && styles.statusCardActive,
+                      ]}
+                      activeOpacity={0.8}
+                      onPress={() => setPlotStatus(opt.value)}
                     >
-                      {st}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Ionicons
+                        name={opt.icon}
+                        size={16}
+                        color={selected ? "#ffffff" : colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.statusCardText,
+                          selected && styles.statusCardTextActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
+              {/* Section 2: Owner Info */}
+              <Text style={styles.sectionHeading}>OWNER DETAILS</Text>
+
+              <Text style={styles.label}>Owner Full Name *</Text>
               <AppInput
-                placeholder="Owner Full Name"
+                placeholder="e.g. Rajeshbhai Patel"
                 value={ownerName}
                 onChangeText={setOwnerName}
               />
+
+              <Text style={styles.label}>Owner Mobile Number *</Text>
               <AppInput
-                placeholder="Owner Mobile Number"
+                placeholder="10-digit mobile number"
                 keyboardType="phone-pad"
+                maxLength={10}
                 value={ownerPhone}
                 onChangeText={setOwnerPhone}
               />
 
+              {/* Section 3: Tenant Info (Conditional) */}
               {plotStatus === "Occupied - Tenant" && (
-                <>
+                <View style={styles.tenantBox}>
+                  <Text style={styles.sectionHeading}>TENANT DETAILS</Text>
+
+                  <Text style={styles.label}>Tenant Full Name *</Text>
                   <AppInput
-                    placeholder="Tenant Full Name"
+                    placeholder="e.g. Amitbhai Shah"
                     value={tenantName}
                     onChangeText={setTenantName}
                   />
+
+                  <Text style={styles.label}>Tenant Mobile Number *</Text>
                   <AppInput
-                    placeholder="Tenant Mobile Number"
+                    placeholder="10-digit mobile number"
                     keyboardType="phone-pad"
+                    maxLength={10}
                     value={tenantPhone}
                     onChangeText={setTenantPhone}
                   />
-                </>
+                </View>
               )}
-
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={styles.cancelBtn}
-                  onPress={() => setModalVisible(false)}
-                >
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.saveBtn}
-                  onPress={handleAddPlot}
-                >
-                  <Text style={styles.saveBtnText}>Save Plot</Text>
-                </TouchableOpacity>
-              </View>
             </ScrollView>
+
+            {/* Footer Action Buttons */}
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={closeModal}
+                disabled={savingPlot}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.saveBtn, savingPlot && { opacity: 0.7 }]}
+                onPress={handleAddPlot}
+                disabled={savingPlot}
+                activeOpacity={0.85}
+              >
+                {savingPlot ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={18}
+                      color="#ffffff"
+                    />
+                    <Text style={styles.saveBtnText}>Save Plot</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -366,32 +593,71 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginVertical: spacing.md,
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    titleGroup: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
     },
     header: {
-      fontSize: 22,
+      fontSize: 21,
       fontWeight: "700",
       color: colors.text,
     },
+    countBadge: {
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 9,
+      paddingVertical: 2,
+      borderRadius: radius.full,
+    },
+    countBadgeText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primary,
+    },
     label: {
-      fontSize: 13,
+      fontSize: 12,
       fontWeight: "600",
       color: colors.textSecondary,
-      marginBottom: spacing.xs,
+      marginBottom: 5,
     },
     addBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       backgroundColor: colors.accent,
-      paddingHorizontal: 14,
-      paddingVertical: spacing.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
       borderRadius: radius.md,
     },
     addBtnText: {
       color: "#ffffff",
       fontWeight: "600",
+      fontSize: 13,
     },
-    search: {
+    searchWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
       backgroundColor: colors.card,
-      marginBottom: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    searchIcon: {
+      marginRight: 8,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: colors.text,
+    },
+    clearBtn: {
+      paddingLeft: 6,
     },
     filterRow: {
       flexDirection: "row",
@@ -422,7 +688,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: spacing.xs,
+      marginBottom: 6,
     },
     plotBadge: {
       fontSize: 17,
@@ -441,112 +707,240 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.successLight,
     },
     statusText: {
-      fontSize: 12,
-      fontWeight: "600",
+      fontSize: 11,
+      fontWeight: "700",
       color: colors.text,
     },
     name: {
-      fontSize: 15,
-      fontWeight: "600",
+      fontSize: 16,
+      fontWeight: "700",
       color: colors.text,
     },
     subText: {
-      fontSize: 14,
-      color: colors.muted,
+      fontSize: 13,
+      color: colors.textSecondary,
       marginTop: 2,
+    },
+    phoneRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginTop: 4,
+    },
+    phoneText: {
+      fontSize: 13,
+      color: colors.muted,
+      fontWeight: "500",
     },
     actionRow: {
       flexDirection: "row",
-      gap: spacing.md,
+      gap: spacing.sm,
       marginTop: spacing.md,
     },
     callBtn: {
       flex: 1,
+      flexDirection: "row",
+      gap: 6,
       backgroundColor: colors.accent,
-      paddingVertical: spacing.sm,
+      paddingVertical: 9,
       borderRadius: radius.md,
       alignItems: "center",
+      justifyContent: "center",
     },
     waBtn: {
       flex: 1,
+      flexDirection: "row",
+      gap: 6,
       backgroundColor: colors.success,
-      paddingVertical: spacing.sm,
+      paddingVertical: 9,
       borderRadius: radius.md,
       alignItems: "center",
+      justifyContent: "center",
     },
     actionText: {
       color: "#ffffff",
-      fontWeight: "600",
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    emptyCard: {
+      alignItems: "center",
+      paddingVertical: spacing.xl,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: spacing.sm,
+    },
+    emptySub: {
+      fontSize: 13,
+      color: colors.muted,
+      marginTop: 4,
+      textAlign: "center",
+    },
+    resetBtn: {
+      marginTop: spacing.md,
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: radius.md,
+    },
+    resetBtnText: {
+      color: colors.primary,
+      fontWeight: "700",
       fontSize: 13,
     },
     modalOverlay: {
       flex: 1,
-      backgroundColor: "rgba(15, 23, 42, 0.55)",
+      backgroundColor: "rgba(15, 23, 42, 0.6)",
       justifyContent: "center",
       alignItems: "center",
-      paddingHorizontal: 20,
+      paddingHorizontal: 18,
     },
     modalBox: {
       width: "100%",
-      maxWidth: 420,
-      maxHeight: "85%",
+      maxWidth: 430,
+      maxHeight: "88%",
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: radius.lg,
-      padding: 20,
-      elevation: 8,
+      overflow: "hidden",
+      elevation: 10,
       shadowColor: "#000",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.2,
+      shadowRadius: 14,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 18,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    modalHeaderLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    modalIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
     },
     modalTitle: {
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: "700",
       color: colors.text,
-      marginBottom: spacing.md,
     },
-    statusSelector: {
+    modalSubtitle: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 1,
+    },
+    modalCloseBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.full,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalBody: {
+      padding: 18,
+      paddingBottom: 8,
+    },
+    sectionHeading: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      color: colors.primary,
+      marginBottom: 8,
+      marginTop: 4,
+    },
+    statusGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 6,
+      gap: 8,
       marginBottom: spacing.md,
     },
-    statusOption: {
+    statusCard: {
+      width: "48.5%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.inputBg,
       paddingHorizontal: 10,
-      paddingVertical: 6,
+      paddingVertical: 10,
       borderRadius: radius.md,
     },
-    statusOptionActive: {
+    statusCardActive: {
       backgroundColor: colors.accent,
       borderColor: colors.accent,
     },
-    modalButtons: {
+    statusCardText: {
+      flex: 1,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    statusCardTextActive: {
+      color: "#ffffff",
+      fontWeight: "700",
+    },
+    tenantBox: {
+      marginTop: 4,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    modalFooter: {
       flexDirection: "row",
-      justifyContent: "flex-end",
-      gap: spacing.md,
-      marginTop: spacing.sm,
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.card,
     },
     cancelBtn: {
-      padding: 10,
+      flex: 1,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
     },
     cancelText: {
       color: colors.textSecondary,
       fontWeight: "600",
+      fontSize: 14,
     },
     saveBtn: {
+      flex: 1.5,
+      flexDirection: "row",
+      gap: 6,
       backgroundColor: colors.accent,
-      paddingHorizontal: 18,
-      paddingVertical: 10,
+      paddingVertical: 11,
       borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
     },
     saveBtnText: {
       color: "#ffffff",
-      fontWeight: "600",
+      fontWeight: "700",
+      fontSize: 14,
     },
     center: {
       flex: 1,
