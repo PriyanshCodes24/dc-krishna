@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
   RefreshControl,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import DateTimePicker, {
@@ -633,14 +634,22 @@ export default function EventsScreen() {
 
               <Text style={styles.label}>Title *</Text>
               <AppInput
-                placeholder="e.g. Monthly Committee Meeting"
+                placeholder={
+                  type === "Meeting"
+                    ? "e.g. Monthly Committee Meeting"
+                    : "e.g. Navratri Garba Night"
+                }
                 value={title}
                 onChangeText={setTitle}
               />
 
               <Text style={styles.label}>Agenda / Description *</Text>
               <AppInput
-                placeholder="e.g. Discuss water tank cleaning & security"
+                placeholder={
+                  type === "Meeting"
+                    ? "e.g. Discuss water tank cleaning & security"
+                    : "e.g. Celebration & dinner for all Krishna wing residents"
+                }
                 value={description}
                 onChangeText={setDescription}
                 multiline
@@ -648,11 +657,28 @@ export default function EventsScreen() {
               />
 
               <Text style={styles.label}>Venue *</Text>
-              <AppInput
-                placeholder="e.g. Society Common Plot"
-                value={venue}
-                onChangeText={setVenue}
-              />
+              <View style={styles.venueInputWrapper}>
+                <TextInput
+                  style={styles.venueInput}
+                  placeholder="e.g. Society Common Plot"
+                  placeholderTextColor={colors.muted}
+                  value={venue}
+                  onChangeText={setVenue}
+                />
+                {venue.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setVenue("")}
+                    style={styles.clearVenueBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons
+                      name="close-circle"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  </TouchableOpacity>
+                )}
+              </View>
 
               <Text style={styles.label}>Date & Time *</Text>
               <View style={styles.pickerRow}>
@@ -1143,6 +1169,25 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
       color: colors.textSecondary,
       marginBottom: 5,
+    },
+    venueInputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.md,
+    },
+    venueInput: {
+      flex: 1,
+      paddingVertical: 11,
+      fontSize: 15,
+      color: colors.text,
+    },
+    clearVenueBtn: {
+      paddingLeft: 8,
     },
     pickerRow: {
       flexDirection: "row",
