@@ -7,6 +7,8 @@ import {
   Alert,
   ScrollView,
   RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
@@ -52,7 +54,7 @@ const parseJsonSafe = async (res: Response) => {
     throw new Error(
       res.status === 404
         ? "Complaints API is not live on the server yet. Please deploy backend updates."
-        : "Server is waking up or unavailable. Please try again in a few seconds.",
+        : "Server is waking up or unavailable. Please try again in a few seconds."
     );
   }
 };
@@ -77,8 +79,9 @@ export default function ComplaintsScreen() {
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin inline reply drafts keyed by complaint _id
+  // Admin inline reply drafts & edit-lock state keyed by complaint _id
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [editingReplyIds, setEditingReplyIds] = useState<Record<string, boolean>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const canAccess = isAdmin || (isResidentLoggedIn && Boolean(residentToken));
@@ -116,13 +119,13 @@ export default function ComplaintsScreen() {
             return next;
           });
         }
-      } catch (err) {
-        console.error("Failed to fetch complaints:", err);
+      } catch (err: any) {
+        console.warn("Complaints fetch skipped:", err.message);
       } finally {
         if (showSpinner) setRefreshing(false);
       }
     },
-    [canAccess, isAdmin, adminPin, residentToken],
+    [canAccess, isAdmin, adminPin, residentToken]
   );
 
   useFocusEffect(
@@ -143,7 +146,6 @@ export default function ComplaintsScreen() {
         }) => {
           if (!canAccess) return;
 
-          // Privacy guard on client: only apply updates relevant to admin or this plot
           const isRelevant =
             isAdmin ||
             (residentPlotNo &&
@@ -155,20 +157,18 @@ export default function ComplaintsScreen() {
             setComplaints((prev) =>
               prev.some((c) => c._id === payload.complaint!._id)
                 ? prev
-                : [payload.complaint!, ...prev],
+                : [payload.complaint!, ...prev]
             );
           } else if (payload.type === "updated" && payload.complaint?._id) {
             setComplaints((prev) =>
               prev.map((c) =>
-                c._id === payload.complaint!._id ? payload.complaint! : c,
-              ),
+                c._id === payload.complaint!._id ? payload.complaint! : c
+              )
             );
-          } else if (payload.type === "deleted" && payload.id) {
-            setComplaints((prev) => prev.filter((c) => c._id !== payload.id));
           } else {
             fetchComplaints();
           }
-        },
+        }
       );
 
       const interval = setInterval(() => {
@@ -179,7 +179,7 @@ export default function ComplaintsScreen() {
         socket.disconnect();
         clearInterval(interval);
       };
-    }, [fetchComplaints, canAccess, isAdmin, residentPlotNo]),
+    }, [fetchComplaints, canAccess, isAdmin, residentPlotNo])
   );
 
   const handleSubmitComplaint = async () => {
@@ -190,7 +190,7 @@ export default function ComplaintsScreen() {
         [
           { text: "Cancel", style: "cancel" },
           { text: "Sign In", onPress: openLoginModal },
-        ],
+        ]
       );
       return;
     }
@@ -222,12 +222,12 @@ export default function ComplaintsScreen() {
       setCategory("Water");
       if (created?._id) {
         setComplaints((prev) =>
-          prev.some((c) => c._id === created._id) ? prev : [created, ...prev],
+          prev.some((c) => c._id === created._id) ? prev : [created, ...prev]
         );
       }
       Alert.alert(
         "Complaint Sent",
-        "Your private complaint has been sent to the Krishna Wing Committee.",
+        "Your private complaint has been sent to the Krishna Wing Committee."
       );
     } catch (err: any) {
       Alert.alert("Error", err.message);
@@ -236,9 +236,9 @@ export default function ComplaintsScreen() {
     }
   };
 
-  const handleAdminUpdate = async (
+  const handleStatusChange = async (
     complaintId: string,
-    newStatus?: ComplaintStatus,
+    newStatus: ComplaintStatus
   ) => {
     setSavingId(complaintId);
     try {
@@ -250,18 +250,18 @@ export default function ComplaintsScreen() {
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
-          status: newStatus || target?.status || "Received",
-          adminReply: replyDrafts[complaintId] ?? target?.adminReply ?? "",
+          status: newStatus,
+          adminReply: target?.adminReply ?? "",
         }),
       });
       const updated = await parseJsonSafe(res);
       if (!res.ok) {
-        throw new Error(updated.error || "Failed to update complaint.");
+        throw new Error(updated.error || "Failed to update status.");
       }
 
       if (updated?._id) {
         setComplaints((prev) =>
-          prev.map((c) => (c._id === updated._id ? updated : c)),
+          prev.map((c) => (c._id === updated._id ? updated : c))
         );
       }
     } catch (err: any) {
@@ -271,33 +271,77 @@ export default function ComplaintsScreen() {
     }
   };
 
-  const handleDeleteComplaint = (item: Complaint) => {
-    Alert.alert(
-      "Delete Complaint?",
-      `Delete this complaint from Plot ${item.plotNo}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const res = await fetch(`${API_URL}/${item._id}`, {
-                method: "DELETE",
-                headers: { "x-admin-pin": adminPin },
-              });
-              const data = await parseJsonSafe(res);
-              if (!res.ok) {
-                throw new Error(data.error || "Failed to delete complaint.");
-              }
-              setComplaints((prev) => prev.filter((c) => c._id !== item._id));
-            } catch (err: any) {
-              Alert.alert("Error", err.message);
-            }
-          },
+  const handleSaveReply = async (complaintId: string) => {
+    const target = complaints.find((c) => c._id === complaintId);
+    const trimmedReply = (
+      replyDrafts[complaintId] ??
+      target?.adminReply ??
+      ""
+    ).trim();
+
+    if (!trimmedReply) {
+      Alert.alert("Empty Reply", "Please type a response before saving.");
+      return;
+    }
+
+    setSavingId(complaintId);
+    try {
+      const res = await fetch(`${API_URL}/${complaintId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-pin": adminPin,
         },
-      ],
-    );
+        body: JSON.stringify({
+          status: target?.status || "Received",
+          adminReply: trimmedReply,
+        }),
+      });
+      const updated = await parseJsonSafe(res);
+      if (!res.ok) {
+        throw new Error(updated.error || "Failed to save reply.");
+      }
+
+      if (updated?._id) {
+        setComplaints((prev) =>
+          prev.map((c) => (c._id === updated._id ? updated : c))
+        );
+        setReplyDrafts((prev) => ({
+          ...prev,
+          [complaintId]: updated.adminReply || "",
+        }));
+        setEditingReplyIds((prev) => ({
+          ...prev,
+          [complaintId]: false,
+        }));
+      }
+    } catch (err: any) {
+      Alert.alert("Error", err.message);
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const startEditingReply = (item: Complaint) => {
+    setReplyDrafts((prev) => ({
+      ...prev,
+      [item._id]: item.adminReply || "",
+    }));
+    setEditingReplyIds((prev) => ({
+      ...prev,
+      [item._id]: true,
+    }));
+  };
+
+  const cancelEditingReply = (item: Complaint) => {
+    setReplyDrafts((prev) => ({
+      ...prev,
+      [item._id]: item.adminReply || "",
+    }));
+    setEditingReplyIds((prev) => ({
+      ...prev,
+      [item._id]: false,
+    }));
   };
 
   const formatDate = (iso: string) => {
@@ -333,237 +377,295 @@ export default function ComplaintsScreen() {
 
   return (
     <SafeAreaView style={sharedStyles.screenContainer}>
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: 40 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => fetchComplaints(true)}
-            colors={[colors.accent]}
-            tintColor={colors.accent}
-          />
-        }
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 80}
       >
-        <Text style={styles.header}>Private Complaint Box</Text>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: 140 }}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => fetchComplaints(true)}
+              colors={[colors.accent]}
+              tintColor={colors.accent}
+            />
+          }
+        >
+          <Text style={styles.header}>Private Complaint Box</Text>
 
-        {/* Privacy Banner */}
-        <View style={styles.privacyBanner}>
-          <Ionicons name="lock-closed" size={18} color={colors.accent} />
-          <Text style={styles.privacyText}>
-            100% Private: Only your plot and the Krishna Wing Committee can view
-            your complaints.
-          </Text>
-        </View>
-
-        {/* Sign-in Prompt if neither signed in as resident nor admin */}
-        {!canAccess ? (
-          <View style={sharedStyles.card}>
-            <Text style={styles.sectionTitle}>Sign In to Continue</Text>
-            <Text style={styles.helperText}>
-              Sign in with your Plot No to send a private complaint or check
-              updates from the committee.
+          {/* Privacy Banner */}
+          <View style={styles.privacyBanner}>
+            <Ionicons name="lock-closed" size={18} color={colors.accent} />
+            <Text style={styles.privacyText}>
+              100% Private: Only your plot and the Krishna Wing Committee can
+              view your complaints.
             </Text>
-            <TouchableOpacity
-              style={[sharedStyles.primaryBtn, { marginTop: spacing.md }]}
-              onPress={openLoginModal}
-            >
-              <Text style={sharedStyles.primaryBtnText}>
-                Sign In with Plot No
-              </Text>
-            </TouchableOpacity>
           </View>
-        ) : (
-          <>
-            {/* Resident Submission Card */}
-            {isResidentLoggedIn && (
-              <View style={sharedStyles.card}>
-                <Text style={styles.sectionTitle}>
-                  New Complaint (Plot {residentPlotNo})
-                </Text>
 
-                <Text style={styles.label}>Select Issue Type</Text>
-                <View style={styles.chipRow}>
-                  {CATEGORIES.map((cat) => {
-                    const active = category === cat;
-                    return (
-                      <TouchableOpacity
-                        key={cat}
-                        style={[styles.chip, active && styles.chipActive]}
-                        onPress={() => setCategory(cat)}
-                      >
-                        <Text
+          {/* Sign-in Prompt if neither signed in as resident nor admin */}
+          {!canAccess ? (
+            <View style={sharedStyles.card}>
+              <Text style={styles.sectionTitle}>Sign In to Continue</Text>
+              <Text style={styles.helperText}>
+                Sign in with your Plot No to send a private complaint or check
+                updates from the committee.
+              </Text>
+              <TouchableOpacity
+                style={[sharedStyles.primaryBtn, { marginTop: spacing.md }]}
+                onPress={openLoginModal}
+              >
+                <Text style={sharedStyles.primaryBtnText}>
+                  Sign In with Plot No
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              {/* Resident Submission Card */}
+              {isResidentLoggedIn && (
+                <View style={sharedStyles.card}>
+                  <Text style={styles.sectionTitle}>
+                    New Complaint (Plot {residentPlotNo})
+                  </Text>
+
+                  <Text style={styles.label}>Select Issue Type</Text>
+                  <View style={styles.chipRow}>
+                    {CATEGORIES.map((cat) => {
+                      const active = category === cat;
+                      return (
+                        <TouchableOpacity
+                          key={cat}
+                          style={[styles.chip, active && styles.chipActive]}
+                          onPress={() => setCategory(cat)}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {cat}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.label}>Describe Your Issue</Text>
+                  <AppInput
+                    placeholder="e.g. Streetlight outside B-block is flickering since last night"
+                    value={message}
+                    onChangeText={setMessage}
+                    multiline
+                    numberOfLines={3}
+                    style={{ minHeight: 84, textAlignVertical: "top" }}
+                  />
+
+                  <TouchableOpacity
+                    style={sharedStyles.primaryBtn}
+                    onPress={handleSubmitComplaint}
+                    disabled={submitting}
+                  >
+                    <Text style={sharedStyles.primaryBtnText}>
+                      {submitting ? "Sending..." : "Send Private Complaint"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Complaints List Header */}
+              <Text style={styles.listHeading}>
+                {isAdmin
+                  ? `All Wing Complaints (${complaints.length})`
+                  : `Your Plot's Complaints (${complaints.length})`}
+              </Text>
+
+              {complaints.length === 0 ? (
+                <View style={sharedStyles.card}>
+                  <Text style={styles.emptyText}>
+                    {isAdmin
+                      ? "No complaints submitted by residents yet."
+                      : "You haven't submitted any complaints yet."}
+                  </Text>
+                </View>
+              ) : (
+                complaints.map((item) => {
+                  const badge = getStatusStyle(item.status);
+                  const hasSavedReply = Boolean(item.adminReply?.trim());
+                  const isEditingReply =
+                    !hasSavedReply || Boolean(editingReplyIds[item._id]);
+
+                  return (
+                    <View key={item._id} style={sharedStyles.card}>
+                      <View style={styles.cardHeader}>
+                        <View style={styles.metaLeft}>
+                          {isAdmin && (
+                            <View style={styles.plotTag}>
+                              <Text style={styles.plotTagText}>
+                                Plot {item.plotNo}
+                              </Text>
+                            </View>
+                          )}
+                          <Text style={styles.categoryText}>
+                            {item.category}
+                          </Text>
+                        </View>
+
+                        <View
                           style={[
-                            styles.chipText,
-                            active && styles.chipTextActive,
+                            styles.statusBadge,
+                            { backgroundColor: badge.bg },
                           ]}
                         >
-                          {cat}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.label}>Describe Your Issue</Text>
-                <AppInput
-                  placeholder="e.g. Streetlight outside B-block is flickering since last night"
-                  value={message}
-                  onChangeText={setMessage}
-                  multiline
-                  numberOfLines={3}
-                  style={{ minHeight: 84, textAlignVertical: "top" }}
-                />
-
-                <TouchableOpacity
-                  style={sharedStyles.primaryBtn}
-                  onPress={handleSubmitComplaint}
-                  disabled={submitting}
-                >
-                  <Text style={sharedStyles.primaryBtnText}>
-                    {submitting ? "Sending..." : "Send Private Complaint"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Complaints List Header */}
-            <Text style={styles.listHeading}>
-              {isAdmin
-                ? `All Wing Complaints (${complaints.length})`
-                : `Your Plot's Complaints (${complaints.length})`}
-            </Text>
-
-            {complaints.length === 0 ? (
-              <View style={sharedStyles.card}>
-                <Text style={styles.emptyText}>
-                  {isAdmin
-                    ? "No complaints submitted by residents yet."
-                    : "You haven't submitted any complaints yet."}
-                </Text>
-              </View>
-            ) : (
-              complaints.map((item) => {
-                const badge = getStatusStyle(item.status);
-                return (
-                  <View key={item._id} style={sharedStyles.card}>
-                    <View style={styles.cardHeader}>
-                      <View style={styles.metaLeft}>
-                        {isAdmin && (
-                          <View style={styles.plotTag}>
-                            <Text style={styles.plotTagText}>
-                              Plot {item.plotNo}
-                            </Text>
-                          </View>
-                        )}
-                        <Text style={styles.categoryText}>{item.category}</Text>
+                          <Text
+                            style={[styles.statusText, { color: badge.fg }]}
+                          >
+                            {item.status.toUpperCase()}
+                          </Text>
+                        </View>
                       </View>
 
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          { backgroundColor: badge.bg },
-                        ]}
-                      >
-                        <Text style={[styles.statusText, { color: badge.fg }]}>
-                          {item.status.toUpperCase()}
-                        </Text>
-                      </View>
-                    </View>
+                      <Text style={styles.dateText}>
+                        Submitted on {formatDate(item.createdAt)}
+                      </Text>
 
-                    <Text style={styles.dateText}>
-                      Submitted on {formatDate(item.createdAt)}
-                    </Text>
+                      <Text style={styles.messageText}>{item.message}</Text>
 
-                    <Text style={styles.messageText}>{item.message}</Text>
+                      {/* Official Reply Display for Residents */}
+                      {hasSavedReply && !isAdmin && (
+                        <View style={styles.replyBox}>
+                          <Text style={styles.replyLabel}>
+                            Committee Response:
+                          </Text>
+                          <Text style={styles.replyBody}>
+                            {item.adminReply}
+                          </Text>
+                        </View>
+                      )}
 
-                    {/* Official Reply Display (Visible to Resident & Admin) */}
-                    {Boolean(item.adminReply) && !isAdmin && (
-                      <View style={styles.replyBox}>
-                        <Text style={styles.replyLabel}>
-                          Committee Response:
-                        </Text>
-                        <Text style={styles.replyBody}>{item.adminReply}</Text>
-                      </View>
-                    )}
-
-                    {/* Committee Admin Controls */}
-                    {isAdmin && (
-                      <View style={styles.adminPanel}>
-                        <Text style={styles.label}>Update Status</Text>
-                        <View style={styles.statusBtnRow}>
-                          {STATUSES.map((st) => {
-                            const selected = item.status === st;
-                            return (
-                              <TouchableOpacity
-                                key={st}
-                                style={[
-                                  styles.statusChoiceBtn,
-                                  selected && styles.statusChoiceBtnActive,
-                                ]}
-                                onPress={() => handleAdminUpdate(item._id, st)}
-                                disabled={savingId === item._id}
-                              >
-                                <Text
+                      {/* Committee Admin Controls */}
+                      {isAdmin && (
+                        <View style={styles.adminPanel}>
+                          <Text style={styles.label}>Update Status</Text>
+                          <View style={styles.statusBtnRow}>
+                            {STATUSES.map((st) => {
+                              const selected = item.status === st;
+                              return (
+                                <TouchableOpacity
+                                  key={st}
                                   style={[
-                                    styles.statusChoiceText,
-                                    selected && styles.statusChoiceTextActive,
+                                    styles.statusChoiceBtn,
+                                    selected && styles.statusChoiceBtnActive,
                                   ]}
+                                  onPress={() =>
+                                    handleStatusChange(item._id, st)
+                                  }
+                                  disabled={savingId === item._id}
                                 >
-                                  {st}
+                                  <Text
+                                    style={[
+                                      styles.statusChoiceText,
+                                      selected && styles.statusChoiceTextActive,
+                                    ]}
+                                  >
+                                    {st}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+
+                          <Text
+                            style={[styles.label, { marginTop: spacing.md }]}
+                          >
+                            Official Committee Reply
+                          </Text>
+
+                          {!isEditingReply ? (
+                            <View style={styles.replyBox}>
+                              <View style={styles.lockedReplyHeader}>
+                                <Text style={styles.replyLabel}>
+                                  Saved Committee Response
                                 </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
+                                <TouchableOpacity
+                                  style={styles.editReplyBtn}
+                                  onPress={() => startEditingReply(item)}
+                                >
+                                  <Ionicons
+                                    name="create-outline"
+                                    size={15}
+                                    color={colors.accent}
+                                  />
+                                  <Text style={styles.editReplyText}>
+                                    Edit Reply
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                              <Text style={styles.replyBody}>
+                                {item.adminReply}
+                              </Text>
+                            </View>
+                          ) : (
+                            <>
+                              <AppInput
+                                placeholder="Write a reply visible only to this plot..."
+                                value={
+                                  replyDrafts[item._id] ?? item.adminReply ?? ""
+                                }
+                                onChangeText={(val) =>
+                                  setReplyDrafts((prev) => ({
+                                    ...prev,
+                                    [item._id]: val,
+                                  }))
+                                }
+                                multiline
+                                numberOfLines={2}
+                                style={{
+                                  minHeight: 64,
+                                  textAlignVertical: "top",
+                                }}
+                              />
+
+                              <View style={styles.adminFooterRow}>
+                                <TouchableOpacity
+                                  style={styles.saveReplyBtn}
+                                  onPress={() => handleSaveReply(item._id)}
+                                  disabled={savingId === item._id}
+                                >
+                                  <Text style={styles.saveReplyText}>
+                                    {savingId === item._id
+                                      ? "Saving..."
+                                      : "Save Reply"}
+                                  </Text>
+                                </TouchableOpacity>
+
+                                {hasSavedReply && (
+                                  <TouchableOpacity
+                                    style={styles.cancelEditBtn}
+                                    onPress={() => cancelEditingReply(item)}
+                                    disabled={savingId === item._id}
+                                  >
+                                    <Text style={styles.cancelEditText}>
+                                      Cancel
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
+                            </>
+                          )}
                         </View>
-
-                        <Text style={[styles.label, { marginTop: spacing.sm }]}>
-                          Official Committee Reply
-                        </Text>
-                        <AppInput
-                          placeholder="Write a reply visible only to this plot..."
-                          value={replyDrafts[item._id] ?? item.adminReply ?? ""}
-                          onChangeText={(val) =>
-                            setReplyDrafts((prev) => ({
-                              ...prev,
-                              [item._id]: val,
-                            }))
-                          }
-                        />
-
-                        <View style={styles.adminFooterRow}>
-                          <TouchableOpacity
-                            style={styles.saveReplyBtn}
-                            onPress={() => handleAdminUpdate(item._id)}
-                            disabled={savingId === item._id}
-                          >
-                            <Text style={styles.saveReplyText}>
-                              {savingId === item._id
-                                ? "Saving..."
-                                : "Save Reply"}
-                            </Text>
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.deleteBtn}
-                            onPress={() => handleDeleteComplaint(item)}
-                          >
-                            <Ionicons
-                              name="trash-outline"
-                              size={16}
-                              color={colors.danger}
-                            />
-                            <Text style={styles.deleteBtnText}>Delete</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    )}
-                  </View>
-                );
-              })
-            )}
-          </>
-        )}
-      </ScrollView>
+                      )}
+                    </View>
+                  );
+                })
+              )}
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -699,23 +801,44 @@ const createStyles = (colors: ThemeColors) =>
       lineHeight: 22,
     },
     replyBox: {
-      marginTop: spacing.md,
+      marginTop: spacing.xs,
       padding: spacing.sm,
       borderRadius: radius.md,
       backgroundColor: colors.successLight,
       borderLeftWidth: 3,
       borderLeftColor: colors.success,
     },
+    lockedReplyHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 4,
+    },
     replyLabel: {
       fontSize: 12,
       fontWeight: "700",
       color: colors.success,
-      marginBottom: 2,
     },
     replyBody: {
       fontSize: 14,
       color: colors.text,
       lineHeight: 20,
+    },
+    editReplyBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderRadius: radius.sm,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    editReplyText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.accent,
     },
     adminPanel: {
       marginTop: spacing.md,
@@ -750,8 +873,8 @@ const createStyles = (colors: ThemeColors) =>
     },
     adminFooterRow: {
       flexDirection: "row",
-      justifyContent: "space-between",
       alignItems: "center",
+      gap: 10,
       marginTop: spacing.xs,
     },
     saveReplyBtn: {
@@ -765,18 +888,17 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13,
       fontWeight: "700",
     },
-    deleteBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
+    cancelEditBtn: {
       paddingVertical: 8,
       paddingHorizontal: 12,
       borderRadius: radius.sm,
-      backgroundColor: colors.dangerLight,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
-    deleteBtnText: {
+    cancelEditText: {
+      color: colors.textSecondary,
       fontSize: 13,
       fontWeight: "600",
-      color: colors.danger,
     },
   });

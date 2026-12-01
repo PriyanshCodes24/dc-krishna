@@ -70,6 +70,7 @@ export default function PlotDirectoryScreen() {
     "ALL",
   );
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
   const [savingPlot, setSavingPlot] = useState(false);
   const { isAdmin, adminPin } = useAuth();
 
@@ -82,6 +83,7 @@ export default function PlotDirectoryScreen() {
   const [tenantPhone, setTenantPhone] = useState("");
 
   const resetForm = () => {
+    setEditingPlotId(null);
     setPlotNo("");
     setPlotStatus("Occupied - Owner");
     setOwnerName("");
@@ -94,6 +96,22 @@ export default function PlotDirectoryScreen() {
     if (savingPlot) return;
     setModalVisible(false);
     resetForm();
+  };
+
+  const openAddModal = () => {
+    resetForm();
+    setModalVisible(true);
+  };
+
+  const openEditModal = (plot: Plot) => {
+    setEditingPlotId(plot._id);
+    setPlotNo(plot.plotNo || "");
+    setPlotStatus(plot.plotStatus || "Occupied - Owner");
+    setOwnerName(plot.owner?.name || "");
+    setOwnerPhone(plot.owner?.phone || "");
+    setTenantName(plot.tenant?.name || "");
+    setTenantPhone(plot.tenant?.phone || "");
+    setModalVisible(true);
   };
 
   const fetchPlots = useCallback(async (isPullRefresh = false) => {
@@ -140,7 +158,7 @@ export default function PlotDirectoryScreen() {
     fetchPlots();
   }, [fetchPlots]);
 
-  const handleAddPlot = async () => {
+  const handleSavePlot = async () => {
     const cleanPlot = plotNo.trim().toUpperCase();
     const cleanOwnerName = ownerName.trim();
     const cleanOwnerPhone = ownerPhone.replace(/\D/g, "");
@@ -175,8 +193,12 @@ export default function PlotDirectoryScreen() {
 
     setSavingPlot(true);
     try {
-      const res = await fetch(API_URL, {
-        method: "POST",
+      const isEditing = Boolean(editingPlotId);
+      const url = isEditing ? `${API_URL}/${editingPlotId}` : API_URL;
+      const method = isEditing ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           "x-admin-pin": adminPin,
@@ -205,12 +227,57 @@ export default function PlotDirectoryScreen() {
       setModalVisible(false);
       resetForm();
       fetchPlots();
-      Alert.alert("Plot Added", `Plot ${cleanPlot} has been added to directory.`);
+      Alert.alert(
+        isEditing ? "Plot Updated" : "Plot Added",
+        isEditing
+          ? `Plot ${cleanPlot} details have been updated.`
+          : `Plot ${cleanPlot} has been added to directory.`,
+      );
     } catch (err: any) {
       Alert.alert("Could Not Save Plot", err.message || "Please try again.");
     } finally {
       setSavingPlot(false);
     }
+  };
+
+  const handleDeletePlot = (plot: Plot) => {
+    Alert.alert(
+      "Delete Plot?",
+      `Are you sure you want to delete Plot ${plot.plotNo} (${plot.owner.name})? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const res = await fetch(`${API_URL}/${plot._id}`, {
+                method: "DELETE",
+                headers: {
+                  "x-admin-pin": adminPin,
+                },
+              });
+              const rawText = await res.text();
+              let data: any = {};
+              try {
+                data = JSON.parse(rawText);
+              } catch {
+                throw new Error("Server is waking up. Please try again.");
+              }
+              if (!res.ok) {
+                throw new Error(data.error || "Failed to delete plot");
+              }
+              setPlots((prev) => prev.filter((p) => p._id !== plot._id));
+            } catch (err: any) {
+              Alert.alert(
+                "Could Not Delete Plot",
+                err.message || "Please try again.",
+              );
+            }
+          },
+        },
+      ],
+    );
   };
 
   const filteredPlots = useMemo(() => {
@@ -256,7 +323,10 @@ export default function PlotDirectoryScreen() {
   }
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+    <SafeAreaView
+      style={sharedStyles.screenContainer}
+      edges={["left", "right"]}
+    >
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
           <Text style={styles.header}>Plot Directory</Text>
@@ -271,7 +341,7 @@ export default function PlotDirectoryScreen() {
         {isAdmin && (
           <TouchableOpacity
             style={styles.addBtn}
-            onPress={() => setModalVisible(true)}
+            onPress={openAddModal}
             activeOpacity={0.8}
           >
             <Ionicons name="add" size={16} color="#ffffff" />
@@ -363,9 +433,7 @@ export default function PlotDirectoryScreen() {
           const isTenant =
             item.plotStatus === "Occupied - Tenant" &&
             Boolean(item.tenant?.phone);
-          const contactPhone = isTenant
-            ? item.tenant!.phone
-            : item.owner.phone;
+          const contactPhone = isTenant ? item.tenant!.phone : item.owner.phone;
 
           return (
             <View style={sharedStyles.card}>
@@ -418,12 +486,42 @@ export default function PlotDirectoryScreen() {
                   <Text style={styles.actionText}>WhatsApp</Text>
                 </TouchableOpacity>
               </View>
+
+              {isAdmin && (
+                <View style={styles.adminActionRow}>
+                  <TouchableOpacity
+                    style={styles.editBtn}
+                    activeOpacity={0.8}
+                    onPress={() => openEditModal(item)}
+                  >
+                    <Ionicons
+                      name="create-outline"
+                      size={15}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.editBtnText}>Edit</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    activeOpacity={0.8}
+                    onPress={() => handleDeletePlot(item)}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={15}
+                      color={colors.danger}
+                    />
+                    <Text style={styles.deleteBtnText}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           );
         }}
       />
 
-      {/* Admin Add Plot Modal */}
+      {/* Admin Add / Edit Plot Modal */}
       <Modal
         visible={modalVisible}
         animationType="fade"
@@ -442,10 +540,10 @@ export default function PlotDirectoryScreen() {
                   <Ionicons name="home" size={18} color={colors.primary} />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>Register New Plot</Text>
-                  <Text style={styles.modalSubtitle}>
-                    Krishna Vibhag
+                  <Text style={styles.modalTitle}>
+                    {editingPlotId ? `Edit Plot ${plotNo}` : "Register New Plot"}
                   </Text>
+                  <Text style={styles.modalSubtitle}>Krishna Vibhag</Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -562,7 +660,7 @@ export default function PlotDirectoryScreen() {
 
               <TouchableOpacity
                 style={[styles.saveBtn, savingPlot && { opacity: 0.7 }]}
-                onPress={handleAddPlot}
+                onPress={handleSavePlot}
                 disabled={savingPlot}
                 activeOpacity={0.85}
               >
@@ -575,7 +673,9 @@ export default function PlotDirectoryScreen() {
                       size={18}
                       color="#ffffff"
                     />
-                    <Text style={styles.saveBtnText}>Save Plot</Text>
+                    <Text style={styles.saveBtnText}>
+                      {editingPlotId ? "Save Changes" : "Save Plot"}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -759,6 +859,44 @@ const createStyles = (colors: ThemeColors) =>
     },
     actionText: {
       color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    adminActionRow: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+      paddingTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    editBtn: {
+      flex: 1,
+      flexDirection: "row",
+      gap: 5,
+      backgroundColor: colors.primaryLight,
+      paddingVertical: 8,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    editBtnText: {
+      color: colors.primary,
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    deleteBtn: {
+      flex: 1,
+      flexDirection: "row",
+      gap: 5,
+      backgroundColor: colors.dangerLight,
+      paddingVertical: 8,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    deleteBtnText: {
+      color: colors.danger,
       fontWeight: "700",
       fontSize: 13,
     },

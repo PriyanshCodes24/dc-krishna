@@ -1,32 +1,148 @@
 const express = require("express");
 const Plot = require("../models/Plot");
-const router = express.Router();
 const requireAdmin = require("../middleware/adminAuth");
+const {
+  normalizePlotNo,
+  isValidKrishnaFormat,
+} = require("../utils/plotHelper");
 
+const router = express.Router();
+
+const parseVehicles = (raw) => {
+  if (Array.isArray(raw)) {
+    return raw.map((v) => String(v).trim().toUpperCase()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split(",")
+      .map((v) => v.trim().toUpperCase())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+// Get all plots sorted naturally (A1..A50, B1..B130)
 router.get("/", async (req, res) => {
   try {
-    const plots = await Plot.find().sort({ plotNo: 1 }).lean();
+    const plots = await Plot.find().lean();
+    plots.sort((a, b) =>
+      a.plotNo.localeCompare(b.plotNo, undefined, { numeric: true }),
+    );
     res.json(plots);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// Add a new Krishna wing plot (Admin only)
 router.post("/", requireAdmin, async (req, res) => {
   try {
-    const plot = await Plot.create(req.body);
+    const normalized = normalizePlotNo(req.body.plotNo || "");
+    if (!isValidKrishnaFormat(normalized)) {
+      return res.status(400).json({
+        error: "Only Krishna wing plots (A1–A50 or B1–B130) are allowed.",
+      });
+    }
+
+    const exists = await Plot.findOne({ plotNo: normalized });
+    if (exists) {
+      return res
+        .status(400)
+        .json({ error: `Plot ${normalized} already exists.` });
+    }
+
+    const plot = await Plot.create({
+      plotNo: normalized,
+      plotStatus: req.body.plotStatus || "Occupied - Owner",
+      owner: {
+        name: req.body.owner?.name?.trim() || "",
+        phone: req.body.owner?.phone?.trim() || "",
+        city: req.body.owner?.city?.trim() || "",
+      },
+      tenant: {
+        name: req.body.tenant?.name?.trim() || "",
+        phone: req.body.tenant?.phone?.trim() || "",
+      },
+      vehicles: parseVehicles(req.body.vehicles),
+    });
+
     res.status(201).json(plot);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
+// Edit an existing plot (Admin only)
 router.put("/:id", requireAdmin, async (req, res) => {
   try {
-    const updated = await Plot.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-    });
+    const updates = {};
+
+    if (req.body.plotNo) {
+      const normalized = normalizePlotNo(req.body.plotNo);
+      if (!isValidKrishnaFormat(normalized)) {
+        return res.status(400).json({
+          error: "Only Krishna wing plots (A1–A50 or B1–B130) are allowed.",
+        });
+      }
+      const duplicate = await Plot.findOne({
+        plotNo: normalized,
+        _id: { $ne: req.params.id },
+      });
+      if (duplicate) {
+        return res
+          .status(400)
+          .json({ error: `Plot ${normalized} already exists.` });
+      }
+      updates.plotNo = normalized;
+    }
+
+    if (req.body.plotStatus) {
+      updates.plotStatus = req.body.plotStatus;
+    }
+
+    if (req.body.owner) {
+      updates.owner = {
+        name: req.body.owner.name?.trim() || "",
+        phone: req.body.owner.phone?.trim() || "",
+        city: req.body.owner.city?.trim() || "",
+      };
+    }
+
+    if (req.body.tenant) {
+      updates.tenant = {
+        name: req.body.tenant.name?.trim() || "",
+        phone: req.body.tenant.phone?.trim() || "",
+      };
+    }
+
+    if (req.body.vehicles !== undefined) {
+      updates.vehicles = parseVehicles(req.body.vehicles);
+    }
+
+    const updated = await Plot.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+
+    if (!updated) {
+      return res.status(404).json({ error: "Plot not found." });
+    }
+
     res.json(updated);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Delete a plot (Admin only)
+router.delete("/:id", requireAdmin, async (req, res) => {
+  try {
+    const deleted = await Plot.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Plot not found." });
+    }
+    res.json({ message: "Plot deleted.", id: req.params.id });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
