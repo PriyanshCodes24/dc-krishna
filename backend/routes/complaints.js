@@ -112,4 +112,25 @@ router.patch("/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// Delete a complaint (Admin only)
+router.delete("/:id", requireAdmin, async (req, res) => {
+  try {
+    const deleted = await Complaint.findByIdAndDelete(req.params.id);
+
+    if (!deleted) {
+      return res.status(404).json({ error: "Complaint not found." });
+    }
+
+    req.app.get("io")?.emit("complaints:updated", {
+      type: "deleted",
+      id: deleted._id.toString(),
+      plotNo: deleted.plotNo,
+    });
+
+    res.json({ message: "Complaint deleted.", id: deleted._id });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 module.exports = router;

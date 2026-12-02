@@ -9,6 +9,9 @@ import {
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
+  Modal,
+  ActivityIndicator,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
@@ -31,10 +34,22 @@ const CATEGORIES = [
   "Other",
 ] as const;
 
+const CATEGORY_META: Record<
+  (typeof CATEGORIES)[number],
+  { icon: keyof typeof Ionicons.glyphMap }
+> = {
+  Water: { icon: "water-outline" },
+  Streetlight: { icon: "bulb-outline" },
+  Cleanliness: { icon: "sparkles-outline" },
+  Security: { icon: "shield-checkmark-outline" },
+  Other: { icon: "chatbox-ellipses-outline" },
+};
+
 const STATUSES = ["Received", "In Progress", "Resolved"] as const;
 
 type Category = (typeof CATEGORIES)[number];
 type ComplaintStatus = (typeof STATUSES)[number];
+type StatusFilter = "ALL" | ComplaintStatus;
 
 interface Complaint {
   _id: string;
@@ -54,7 +69,7 @@ const parseJsonSafe = async (res: Response) => {
     throw new Error(
       res.status === 404
         ? "Complaints API is not live on the server yet. Please deploy backend updates."
-        : "Server is waking up or unavailable. Please try again in a few seconds."
+        : "Server is waking up or unavailable. Please try again in a few seconds.",
     );
   }
 };
@@ -72,24 +87,42 @@ export default function ComplaintsScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [search, setSearch] = useState("");
 
-  // Resident submission form state
+  // Resident New Complaint Modal state
+  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [category, setCategory] = useState<Category>("Water");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Admin inline reply drafts & edit-lock state keyed by complaint _id
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
-  const [editingReplyIds, setEditingReplyIds] = useState<Record<string, boolean>>({});
+  const [editingReplyIds, setEditingReplyIds] = useState<
+    Record<string, boolean>
+  >({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const canAccess = isAdmin || (isResidentLoggedIn && Boolean(residentToken));
+
+  const resetForm = () => {
+    setCategory("Water");
+    setMessage("");
+  };
+
+  const closeCreateModal = () => {
+    if (submitting) return;
+    setCreateModalVisible(false);
+    resetForm();
+  };
 
   const fetchComplaints = useCallback(
     async (showSpinner = false) => {
       if (!canAccess) {
         setComplaints([]);
+        setLoading(false);
         return;
       }
 
@@ -122,10 +155,11 @@ export default function ComplaintsScreen() {
       } catch (err: any) {
         console.warn("Complaints fetch skipped:", err.message);
       } finally {
+        setLoading(false);
         if (showSpinner) setRefreshing(false);
       }
     },
-    [canAccess, isAdmin, adminPin, residentToken]
+    [canAccess, isAdmin, adminPin, residentToken],
   );
 
   useFocusEffect(
@@ -157,18 +191,20 @@ export default function ComplaintsScreen() {
             setComplaints((prev) =>
               prev.some((c) => c._id === payload.complaint!._id)
                 ? prev
-                : [payload.complaint!, ...prev]
+                : [payload.complaint!, ...prev],
             );
           } else if (payload.type === "updated" && payload.complaint?._id) {
             setComplaints((prev) =>
               prev.map((c) =>
-                c._id === payload.complaint!._id ? payload.complaint! : c
-              )
+                c._id === payload.complaint!._id ? payload.complaint! : c,
+              ),
             );
+          } else if (payload.type === "deleted" && payload.id) {
+            setComplaints((prev) => prev.filter((c) => c._id !== payload.id));
           } else {
             fetchComplaints();
           }
-        }
+        },
       );
 
       const interval = setInterval(() => {
@@ -179,7 +215,7 @@ export default function ComplaintsScreen() {
         socket.disconnect();
         clearInterval(interval);
       };
-    }, [fetchComplaints, canAccess, isAdmin, residentPlotNo])
+    }, [fetchComplaints, canAccess, isAdmin, residentPlotNo]),
   );
 
   const handleSubmitComplaint = async () => {
@@ -190,7 +226,7 @@ export default function ComplaintsScreen() {
         [
           { text: "Cancel", style: "cancel" },
           { text: "Sign In", onPress: openLoginModal },
-        ]
+        ],
       );
       return;
     }
@@ -218,16 +254,16 @@ export default function ComplaintsScreen() {
         throw new Error(created.error || "Failed to send complaint.");
       }
 
-      setMessage("");
-      setCategory("Water");
+      setCreateModalVisible(false);
+      resetForm();
       if (created?._id) {
         setComplaints((prev) =>
-          prev.some((c) => c._id === created._id) ? prev : [created, ...prev]
+          prev.some((c) => c._id === created._id) ? prev : [created, ...prev],
         );
       }
       Alert.alert(
         "Complaint Sent",
-        "Your private complaint has been sent to the Krishna Wing Committee."
+        "Your private complaint has been sent to the Krishna Wing Committee.",
       );
     } catch (err: any) {
       Alert.alert("Error", err.message);
@@ -238,7 +274,7 @@ export default function ComplaintsScreen() {
 
   const handleStatusChange = async (
     complaintId: string,
-    newStatus: ComplaintStatus
+    newStatus: ComplaintStatus,
   ) => {
     setSavingId(complaintId);
     try {
@@ -261,7 +297,7 @@ export default function ComplaintsScreen() {
 
       if (updated?._id) {
         setComplaints((prev) =>
-          prev.map((c) => (c._id === updated._id ? updated : c))
+          prev.map((c) => (c._id === updated._id ? updated : c)),
         );
       }
     } catch (err: any) {
@@ -304,7 +340,7 @@ export default function ComplaintsScreen() {
 
       if (updated?._id) {
         setComplaints((prev) =>
-          prev.map((c) => (c._id === updated._id ? updated : c))
+          prev.map((c) => (c._id === updated._id ? updated : c)),
         );
         setReplyDrafts((prev) => ({
           ...prev,
@@ -320,6 +356,40 @@ export default function ComplaintsScreen() {
     } finally {
       setSavingId(null);
     }
+  };
+
+  const handleDeleteComplaint = (item: Complaint) => {
+    Alert.alert(
+      "Delete Complaint?",
+      `Are you sure you want to delete this ${item.category} complaint from Plot ${item.plotNo}? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setSavingId(item._id);
+            try {
+              const res = await fetch(`${API_URL}/${item._id}`, {
+                method: "DELETE",
+                headers: {
+                  "x-admin-pin": adminPin,
+                },
+              });
+              const data = await parseJsonSafe(res);
+              if (!res.ok) {
+                throw new Error(data.error || "Failed to delete complaint.");
+              }
+              setComplaints((prev) => prev.filter((c) => c._id !== item._id));
+            } catch (err: any) {
+              Alert.alert("Error", err.message);
+            } finally {
+              setSavingId(null);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const startEditingReply = (item: Complaint) => {
@@ -347,7 +417,7 @@ export default function ComplaintsScreen() {
   const formatDate = (iso: string) => {
     try {
       return new Date(iso).toLocaleDateString("en-IN", {
-        day: "numeric",
+        day: "2-digit",
         month: "short",
         year: "numeric",
       });
@@ -361,145 +431,277 @@ export default function ComplaintsScreen() {
       return {
         bg: colors.successLight,
         fg: colors.success,
+        dot: colors.success,
       };
     }
     if (status === "In Progress") {
       return {
         bg: "#fef3c7",
         fg: "#b45309",
+        dot: "#d97706",
       };
     }
     return {
-      bg: colors.border,
+      bg: colors.inputBg,
       fg: colors.textSecondary,
+      dot: colors.muted,
     };
   };
 
+  const pendingCount = useMemo(
+    () => complaints.filter((c) => c.status !== "Resolved").length,
+    [complaints],
+  );
+
+  const resolvedCount = useMemo(
+    () => complaints.filter((c) => c.status === "Resolved").length,
+    [complaints],
+  );
+
+  const filteredComplaints = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return complaints.filter((c) => {
+      if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        c.plotNo.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.message.toLowerCase().includes(q)
+      );
+    });
+  }, [complaints, statusFilter, search]);
+
+  if (loading && complaints.length === 0 && canAccess) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={styles.loadingText}>Loading private complaints...</Text>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <SafeAreaView style={sharedStyles.screenContainer}>
+    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 80}
       >
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: 140 }}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => fetchComplaints(true)}
-              colors={[colors.accent]}
-              tintColor={colors.accent}
-            />
-          }
-        >
-          <Text style={styles.header}>Private Complaint Box</Text>
-
-          {/* Privacy Banner */}
-          <View style={styles.privacyBanner}>
-            <Ionicons name="lock-closed" size={18} color={colors.accent} />
-            <Text style={styles.privacyText}>
-              100% Private: Only your plot and the Krishna Wing Committee can
-              view your complaints.
+        {/* Top Header Row */}
+        <View style={styles.headerRow}>
+          <View style={styles.titleGroup}>
+            <Text
+              style={styles.header}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              Complaint Box
             </Text>
+            <View style={styles.privacyTagRow}>
+              <Ionicons
+                name="lock-closed"
+                size={12}
+                color={colors.success}
+              />
+              <Text style={styles.subHeaderLabel}>
+                100% private to your plot & committee
+              </Text>
+            </View>
           </View>
 
-          {/* Sign-in Prompt if neither signed in as resident nor admin */}
-          {!canAccess ? (
-            <View style={sharedStyles.card}>
-              <Text style={styles.sectionTitle}>Sign In to Continue</Text>
-              <Text style={styles.helperText}>
-                Sign in with your Plot No to send a private complaint or check
-                updates from the committee.
-              </Text>
-              <TouchableOpacity
-                style={[sharedStyles.primaryBtn, { marginTop: spacing.md }]}
-                onPress={openLoginModal}
-              >
-                <Text style={sharedStyles.primaryBtnText}>
-                  Sign In with Plot No
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <>
-              {/* Resident Submission Card */}
-              {isResidentLoggedIn && (
-                <View style={sharedStyles.card}>
-                  <Text style={styles.sectionTitle}>
-                    New Complaint (Plot {residentPlotNo})
-                  </Text>
+          {isResidentLoggedIn && (
+            <TouchableOpacity
+              style={styles.newComplaintBtn}
+              onPress={() => setCreateModalVisible(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={17} color="#ffffff" />
+              <Text style={styles.newComplaintBtnText}>New Issue</Text>
+            </TouchableOpacity>
+          )}
+        </View>
 
-                  <Text style={styles.label}>Select Issue Type</Text>
-                  <View style={styles.chipRow}>
-                    {CATEGORIES.map((cat) => {
-                      const active = category === cat;
-                      return (
-                        <TouchableOpacity
-                          key={cat}
-                          style={[styles.chip, active && styles.chipActive]}
-                          onPress={() => setCategory(cat)}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              active && styles.chipTextActive,
-                            ]}
-                          >
-                            {cat}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
+        {/* Sign-in Gate if neither signed in as resident nor admin */}
+        {!canAccess ? (
+          <View style={[sharedStyles.card, styles.signInCard]}>
+            <View style={styles.lockCircle}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={32}
+                color={colors.primary}
+              />
+            </View>
+            <Text style={styles.signInTitle}>Private Resident Helpdesk</Text>
+            <Text style={styles.helperText}>
+              Sign in with your Krishna wing Plot No to report water,
+              streetlight, cleanliness, or security issues directly to the
+              committee.
+            </Text>
+            <TouchableOpacity
+              style={[
+                sharedStyles.primaryBtn,
+                { width: "100%", marginTop: spacing.md },
+              ]}
+              onPress={openLoginModal}
+              activeOpacity={0.85}
+            >
+              <Text style={sharedStyles.primaryBtnText}>
+                Sign In with Plot No
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
+            {/* Admin-Only Summary Strip & Search */}
+            {isAdmin && (
+              <>
+                <View style={styles.summaryStrip}>
+                  <View style={styles.summaryLeft}>
+                    <View style={styles.summaryIconBox}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={19}
+                        color="#d97706"
+                      />
+                    </View>
+                    <View>
+                      <Text style={styles.summaryLabel}>Pending Action</Text>
+                      <Text style={styles.summaryValue}>
+                        {pendingCount}{" "}
+                        <Text style={styles.summaryMuted}>
+                          Open / {complaints.length} Total
+                        </Text>
+                      </Text>
+                    </View>
                   </View>
 
-                  <Text style={styles.label}>Describe Your Issue</Text>
-                  <AppInput
-                    placeholder="e.g. Streetlight outside B-block is flickering since last night"
-                    value={message}
-                    onChangeText={setMessage}
-                    multiline
-                    numberOfLines={3}
-                    style={{ minHeight: 84, textAlignVertical: "top" }}
-                  />
-
-                  <TouchableOpacity
-                    style={sharedStyles.primaryBtn}
-                    onPress={handleSubmitComplaint}
-                    disabled={submitting}
-                  >
-                    <Text style={sharedStyles.primaryBtnText}>
-                      {submitting ? "Sending..." : "Send Private Complaint"}
+                  <View style={styles.resolvedPill}>
+                    <Ionicons
+                      name="checkmark-done"
+                      size={14}
+                      color={colors.success}
+                    />
+                    <Text style={styles.resolvedPillText}>
+                      {resolvedCount} Resolved
                     </Text>
-                  </TouchableOpacity>
+                  </View>
                 </View>
-              )}
 
-              {/* Complaints List Header */}
-              <Text style={styles.listHeading}>
-                {isAdmin
-                  ? `All Wing Complaints (${complaints.length})`
-                  : `Your Plot's Complaints (${complaints.length})`}
-              </Text>
+                <View style={styles.searchWrapper}>
+                  <Ionicons
+                    name="search-outline"
+                    size={18}
+                    color={colors.muted}
+                    style={styles.searchIcon}
+                  />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search plot, category, or issue..."
+                    placeholderTextColor={colors.muted}
+                    value={search}
+                    onChangeText={setSearch}
+                    autoCorrect={false}
+                  />
+                  {search.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => setSearch("")}
+                      style={styles.clearBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons
+                        name="close-circle"
+                        size={18}
+                        color={colors.muted}
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </>
+            )}
 
-              {complaints.length === 0 ? (
-                <View style={sharedStyles.card}>
-                  <Text style={styles.emptyText}>
-                    {isAdmin
-                      ? "No complaints submitted by residents yet."
-                      : "You haven't submitted any complaints yet."}
+            {/* Status Filter Pills */}
+            <View style={styles.filterContainer}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterScroll}
+              >
+                {(
+                  [
+                    { key: "ALL", label: `All (${complaints.length})` },
+                    { key: "Received", label: "Received" },
+                    { key: "In Progress", label: "In Progress" },
+                    { key: "Resolved", label: "Resolved" },
+                  ] as const
+                ).map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      style={[
+                        styles.filterPill,
+                        active && styles.filterPillActive,
+                      ]}
+                      onPress={() => setStatusFilter(tab.key)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterPillText,
+                          active && styles.filterPillTextActive,
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Complaints Feed */}
+            <ScrollView
+              contentContainerStyle={{ paddingBottom: 140 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => fetchComplaints(true)}
+                  colors={[colors.accent]}
+                  tintColor={colors.accent}
+                />
+              }
+            >
+              {filteredComplaints.length === 0 ? (
+                <View style={[sharedStyles.card, styles.emptyCard]}>
+                  <Ionicons
+                    name="chatbox-ellipses-outline"
+                    size={34}
+                    color={colors.muted}
+                  />
+                  <Text style={styles.emptyTitle}>No complaints found</Text>
+                  <Text style={styles.emptySub}>
+                    {statusFilter !== "ALL" || search.trim()
+                      ? "Try clearing your search or switching status filters above."
+                      : isAdmin
+                        ? "No complaints submitted by residents yet."
+                        : "Tap '+ New Issue' above if you need help from the committee."}
                   </Text>
                 </View>
               ) : (
-                complaints.map((item) => {
+                filteredComplaints.map((item) => {
                   const badge = getStatusStyle(item.status);
+                  const catIcon =
+                    CATEGORY_META[item.category]?.icon ||
+                    "chatbox-ellipses-outline";
                   const hasSavedReply = Boolean(item.adminReply?.trim());
                   const isEditingReply =
                     !hasSavedReply || Boolean(editingReplyIds[item._id]);
 
                   return (
                     <View key={item._id} style={sharedStyles.card}>
+                      {/* Card Header */}
                       <View style={styles.cardHeader}>
                         <View style={styles.metaLeft}>
                           {isAdmin && (
@@ -509,9 +711,16 @@ export default function ComplaintsScreen() {
                               </Text>
                             </View>
                           )}
-                          <Text style={styles.categoryText}>
-                            {item.category}
-                          </Text>
+                          <View style={styles.categoryBadge}>
+                            <Ionicons
+                              name={catIcon}
+                              size={14}
+                              color={colors.primary}
+                            />
+                            <Text style={styles.categoryText}>
+                              {item.category}
+                            </Text>
+                          </View>
                         </View>
 
                         <View
@@ -520,6 +729,12 @@ export default function ComplaintsScreen() {
                             { backgroundColor: badge.bg },
                           ]}
                         >
+                          <View
+                            style={[
+                              styles.statusDot,
+                              { backgroundColor: badge.dot },
+                            ]}
+                          />
                           <Text
                             style={[styles.statusText, { color: badge.fg }]}
                           >
@@ -528,18 +743,34 @@ export default function ComplaintsScreen() {
                         </View>
                       </View>
 
-                      <Text style={styles.dateText}>
-                        Submitted on {formatDate(item.createdAt)}
-                      </Text>
+                      {/* Date Meta */}
+                      <View style={styles.dateRow}>
+                        <Ionicons
+                          name="calendar-outline"
+                          size={12}
+                          color={colors.muted}
+                        />
+                        <Text style={styles.dateText}>
+                          Submitted on {formatDate(item.createdAt)}
+                        </Text>
+                      </View>
 
+                      {/* Issue Description */}
                       <Text style={styles.messageText}>{item.message}</Text>
 
                       {/* Official Reply Display for Residents */}
                       {hasSavedReply && !isAdmin && (
                         <View style={styles.replyBox}>
-                          <Text style={styles.replyLabel}>
-                            Committee Response:
-                          </Text>
+                          <View style={styles.replyHeaderRow}>
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={15}
+                              color={colors.success}
+                            />
+                            <Text style={styles.replyLabel}>
+                              Committee Response
+                            </Text>
+                          </View>
                           <Text style={styles.replyBody}>
                             {item.adminReply}
                           </Text>
@@ -549,7 +780,9 @@ export default function ComplaintsScreen() {
                       {/* Committee Admin Controls */}
                       {isAdmin && (
                         <View style={styles.adminPanel}>
-                          <Text style={styles.label}>Update Status</Text>
+                          <Text style={styles.adminSectionLabel}>
+                            UPDATE STATUS
+                          </Text>
                           <View style={styles.statusBtnRow}>
                             {STATUSES.map((st) => {
                               const selected = item.status === st;
@@ -579,35 +812,68 @@ export default function ComplaintsScreen() {
                           </View>
 
                           <Text
-                            style={[styles.label, { marginTop: spacing.md }]}
+                            style={[
+                              styles.adminSectionLabel,
+                              { marginTop: spacing.md },
+                            ]}
                           >
-                            Official Committee Reply
+                            OFFICIAL COMMITTEE REPLY
                           </Text>
 
                           {!isEditingReply ? (
-                            <View style={styles.replyBox}>
-                              <View style={styles.lockedReplyHeader}>
-                                <Text style={styles.replyLabel}>
-                                  Saved Committee Response
+                            <>
+                              <View style={styles.replyBox}>
+                                <View style={styles.lockedReplyHeader}>
+                                  <View style={styles.replyHeaderRow}>
+                                    <Ionicons
+                                      name="checkmark-circle"
+                                      size={15}
+                                      color={colors.success}
+                                    />
+                                    <Text style={styles.replyLabel}>
+                                      Saved Response
+                                    </Text>
+                                  </View>
+                                  <TouchableOpacity
+                                    style={styles.editReplyBtn}
+                                    onPress={() => startEditingReply(item)}
+                                  >
+                                    <Ionicons
+                                      name="create-outline"
+                                      size={14}
+                                      color={colors.primary}
+                                    />
+                                    <Text style={styles.editReplyText}>
+                                      Edit Reply
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                                <Text style={styles.replyBody}>
+                                  {item.adminReply}
                                 </Text>
+                              </View>
+
+                              <View style={styles.adminFooterRow}>
                                 <TouchableOpacity
-                                  style={styles.editReplyBtn}
-                                  onPress={() => startEditingReply(item)}
+                                  style={[
+                                    styles.adminDeleteBtn,
+                                    { marginLeft: "auto" },
+                                  ]}
+                                  onPress={() => handleDeleteComplaint(item)}
+                                  disabled={savingId === item._id}
+                                  activeOpacity={0.8}
                                 >
                                   <Ionicons
-                                    name="create-outline"
-                                    size={15}
-                                    color={colors.accent}
+                                    name="trash-outline"
+                                    size={14}
+                                    color={colors.danger}
                                   />
-                                  <Text style={styles.editReplyText}>
-                                    Edit Reply
+                                  <Text style={styles.adminDeleteText}>
+                                    Delete
                                   </Text>
                                 </TouchableOpacity>
                               </View>
-                              <Text style={styles.replyBody}>
-                                {item.adminReply}
-                              </Text>
-                            </View>
+                            </>
                           ) : (
                             <>
                               <AppInput
@@ -624,7 +890,7 @@ export default function ComplaintsScreen() {
                                 multiline
                                 numberOfLines={2}
                                 style={{
-                                  minHeight: 64,
+                                  minHeight: 68,
                                   textAlignVertical: "top",
                                 }}
                               />
@@ -634,7 +900,13 @@ export default function ComplaintsScreen() {
                                   style={styles.saveReplyBtn}
                                   onPress={() => handleSaveReply(item._id)}
                                   disabled={savingId === item._id}
+                                  activeOpacity={0.85}
                                 >
+                                  <Ionicons
+                                    name="checkmark-circle-outline"
+                                    size={16}
+                                    color="#ffffff"
+                                  />
                                   <Text style={styles.saveReplyText}>
                                     {savingId === item._id
                                       ? "Saving..."
@@ -653,6 +925,25 @@ export default function ComplaintsScreen() {
                                     </Text>
                                   </TouchableOpacity>
                                 )}
+
+                                <TouchableOpacity
+                                  style={[
+                                    styles.adminDeleteBtn,
+                                    { marginLeft: "auto" },
+                                  ]}
+                                  onPress={() => handleDeleteComplaint(item)}
+                                  disabled={savingId === item._id}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons
+                                    name="trash-outline"
+                                    size={14}
+                                    color={colors.danger}
+                                  />
+                                  <Text style={styles.adminDeleteText}>
+                                    Delete
+                                  </Text>
+                                </TouchableOpacity>
                               </View>
                             </>
                           )}
@@ -662,96 +953,337 @@ export default function ComplaintsScreen() {
                   );
                 })
               )}
-            </>
-          )}
-        </ScrollView>
+            </ScrollView>
+          </>
+        )}
       </KeyboardAvoidingView>
+
+      {/* Resident New Complaint Modal */}
+      <Modal
+        visible={createModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCreateModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalBox}>
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalIconWrap}>
+                  <Ionicons
+                    name="lock-closed"
+                    size={18}
+                    color={colors.primary}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>New Private Complaint</Text>
+                  <Text style={styles.modalSubtitle}>
+                    Plot {residentPlotNo} • Visible only to Committee
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={closeCreateModal}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
+              <Text style={styles.sectionHeading}>ISSUE CATEGORY</Text>
+              <View style={styles.chipRow}>
+                {CATEGORIES.map((cat) => {
+                  const active = category === cat;
+                  const iconName = CATEGORY_META[cat].icon;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.chip, active && styles.chipActive]}
+                      activeOpacity={0.8}
+                      onPress={() => setCategory(cat)}
+                    >
+                      <Ionicons
+                        name={iconName}
+                        size={16}
+                        color={active ? "#ffffff" : colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {cat}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.sectionHeading}>ISSUE DETAILS</Text>
+              <Text style={styles.label}>Describe Your Issue *</Text>
+              <AppInput
+                placeholder="e.g. Streetlight outside B-block is flickering since last night"
+                value={message}
+                onChangeText={setMessage}
+                multiline
+                numberOfLines={4}
+                style={{ minHeight: 96, textAlignVertical: "top" }}
+              />
+            </ScrollView>
+
+            {/* Modal Footer */}
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={closeCreateModal}
+                disabled={submitting}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
+                onPress={handleSubmitComplaint}
+                disabled={submitting}
+                activeOpacity={0.85}
+              >
+                {submitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="paper-plane-outline"
+                      size={16}
+                      color="#ffffff"
+                    />
+                    <Text style={styles.submitBtnText}>Send Complaint</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    header: {
-      fontSize: 22,
-      fontWeight: "700",
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: spacing.xl,
+    },
+    loadingText: {
       marginTop: spacing.md,
-      marginBottom: spacing.sm,
+      fontSize: 15,
+      fontWeight: "600",
       color: colors.text,
     },
-    privacyBanner: {
+    headerRow: {
       flexDirection: "row",
+      justifyContent: "space-between",
       alignItems: "center",
-      gap: 8,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      padding: spacing.sm,
+      gap: 12,
+      marginTop: spacing.md,
       marginBottom: spacing.md,
     },
-    privacyText: {
+    titleGroup: {
       flex: 1,
+      flexShrink: 1,
+    },
+    header: {
+      fontSize: 20,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    privacyTagRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 2,
+    },
+    subHeaderLabel: {
+      fontSize: 12,
+      color: colors.muted,
+    },
+    newComplaintBtn: {
+      flexShrink: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
+      borderRadius: radius.md,
+    },
+    newComplaintBtnText: {
+      color: "#ffffff",
+      fontWeight: "700",
       fontSize: 13,
-      fontWeight: "600",
-      color: colors.textSecondary,
-      lineHeight: 18,
     },
-    sectionTitle: {
-      fontSize: 17,
-      fontWeight: "700",
-      color: colors.text,
-      marginBottom: spacing.sm,
-    },
-    listHeading: {
-      fontSize: 16,
-      fontWeight: "700",
-      color: colors.text,
+    signInCard: {
+      alignItems: "center",
+      paddingVertical: spacing.xl,
+      paddingHorizontal: spacing.lg,
       marginTop: spacing.sm,
-      marginBottom: spacing.sm,
+    },
+    lockCircle: {
+      width: 58,
+      height: 58,
+      borderRadius: radius.full,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: spacing.md,
+    },
+    signInTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: 6,
     },
     helperText: {
       fontSize: 14,
       color: colors.textSecondary,
       lineHeight: 20,
+      textAlign: "center",
     },
-    label: {
+    summaryStrip: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginBottom: spacing.sm,
+    },
+    summaryLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    summaryIconBox: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.md,
+      backgroundColor: "#fef3c7",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    summaryLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    summaryValue: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    summaryMuted: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    resolvedPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.successLight,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radius.full,
+    },
+    resolvedPillText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.success,
+    },
+    searchWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    searchIcon: {
+      marginRight: 8,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: colors.text,
+    },
+    clearBtn: {
+      paddingLeft: 6,
+    },
+    filterContainer: {
+      marginBottom: spacing.md,
+    },
+    filterScroll: {
+      flexDirection: "row",
+      gap: spacing.sm,
+    },
+    filterPill: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      borderRadius: radius.full,
+    },
+    filterPillActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    filterPillText: {
       fontSize: 13,
       fontWeight: "600",
       color: colors.textSecondary,
-      marginBottom: spacing.xs,
     },
-    chipRow: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      marginBottom: spacing.md,
-    },
-    chip: {
-      paddingVertical: 8,
-      paddingHorizontal: 14,
-      borderRadius: radius.md,
-      borderWidth: 1.5,
-      borderColor: colors.border,
-      backgroundColor: colors.background,
-    },
-    chipActive: {
-      borderColor: colors.accent,
-      backgroundColor: colors.accent,
-    },
-    chipText: {
-      fontSize: 14,
-      fontWeight: "600",
-      color: colors.text,
-    },
-    chipTextActive: {
+    filterPillTextActive: {
       color: "#ffffff",
     },
-    emptyText: {
-      fontSize: 15,
+    emptyCard: {
+      alignItems: "center",
+      paddingVertical: spacing.xl,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: spacing.sm,
+    },
+    emptySub: {
+      fontSize: 13,
       color: colors.muted,
+      marginTop: 4,
       textAlign: "center",
-      paddingVertical: 12,
+      paddingHorizontal: spacing.md,
     },
     cardHeader: {
       flexDirection: "row",
@@ -763,17 +1295,23 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
+      flexWrap: "wrap",
     },
     plotTag: {
-      backgroundColor: colors.accent,
+      backgroundColor: colors.primaryLight,
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: radius.sm,
     },
     plotTagText: {
-      color: "#ffffff",
+      color: colors.primary,
       fontSize: 12,
-      fontWeight: "700",
+      fontWeight: "800",
+    },
+    categoryBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
     },
     categoryText: {
       fontSize: 15,
@@ -781,32 +1319,52 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
     },
     statusBadge: {
-      paddingHorizontal: spacing.sm,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: radius.sm,
     },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
     statusText: {
       fontSize: 11,
-      fontWeight: "700",
+      fontWeight: "800",
+    },
+    dateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 5,
     },
     dateText: {
       fontSize: 12,
       color: colors.muted,
-      marginTop: 4,
+      fontWeight: "500",
     },
     messageText: {
-      fontSize: 16,
+      fontSize: 15,
       color: colors.text,
       marginTop: spacing.sm,
       lineHeight: 22,
     },
     replyBox: {
       marginTop: spacing.xs,
-      padding: spacing.sm,
+      padding: 12,
       borderRadius: radius.md,
       backgroundColor: colors.successLight,
       borderLeftWidth: 3,
       borderLeftColor: colors.success,
+    },
+    replyHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginBottom: 4,
     },
     lockedReplyHeader: {
       flexDirection: "row",
@@ -816,7 +1374,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     replyLabel: {
       fontSize: 12,
-      fontWeight: "700",
+      fontWeight: "800",
       color: colors.success,
     },
     replyBody: {
@@ -829,7 +1387,7 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       gap: 4,
       paddingVertical: 4,
-      paddingHorizontal: 8,
+      paddingHorizontal: 9,
       borderRadius: radius.sm,
       backgroundColor: colors.card,
       borderWidth: 1,
@@ -838,7 +1396,7 @@ const createStyles = (colors: ThemeColors) =>
     editReplyText: {
       fontSize: 12,
       fontWeight: "700",
-      color: colors.accent,
+      color: colors.primary,
     },
     adminPanel: {
       marginTop: spacing.md,
@@ -846,26 +1404,34 @@ const createStyles = (colors: ThemeColors) =>
       borderTopWidth: 1,
       borderTopColor: colors.border,
     },
+    adminSectionLabel: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+      color: colors.muted,
+      marginBottom: 6,
+    },
     statusBtnRow: {
       flexDirection: "row",
       gap: 8,
-      flexWrap: "wrap",
     },
     statusChoiceBtn: {
-      paddingVertical: 6,
-      paddingHorizontal: 10,
-      borderRadius: radius.sm,
+      flex: 1,
+      paddingVertical: 8,
+      paddingHorizontal: 8,
+      borderRadius: radius.md,
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.background,
+      backgroundColor: colors.inputBg,
+      alignItems: "center",
     },
     statusChoiceBtnActive: {
-      borderColor: colors.accent,
-      backgroundColor: colors.accent,
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
     },
     statusChoiceText: {
       fontSize: 12,
-      fontWeight: "600",
+      fontWeight: "700",
       color: colors.textSecondary,
     },
     statusChoiceTextActive: {
@@ -874,14 +1440,17 @@ const createStyles = (colors: ThemeColors) =>
     adminFooterRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      marginTop: spacing.xs,
+      gap: 8,
+      marginTop: spacing.sm,
     },
     saveReplyBtn: {
-      paddingVertical: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingVertical: 9,
       paddingHorizontal: 14,
-      borderRadius: radius.sm,
-      backgroundColor: colors.accent,
+      borderRadius: radius.md,
+      backgroundColor: colors.success,
     },
     saveReplyText: {
       color: "#ffffff",
@@ -889,10 +1458,10 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "700",
     },
     cancelEditBtn: {
-      paddingVertical: 8,
+      paddingVertical: 9,
       paddingHorizontal: 12,
-      borderRadius: radius.sm,
-      backgroundColor: colors.background,
+      borderRadius: radius.md,
+      backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
     },
@@ -900,5 +1469,167 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textSecondary,
       fontSize: 13,
       fontWeight: "600",
+    },
+    adminDeleteBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingVertical: 9,
+      paddingHorizontal: 12,
+      borderRadius: radius.md,
+      backgroundColor: colors.dangerLight,
+    },
+    adminDeleteText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.danger,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(15, 23, 42, 0.6)",
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 18,
+    },
+    modalBox: {
+      width: "100%",
+      maxWidth: 430,
+      maxHeight: "88%",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      overflow: "hidden",
+      elevation: 10,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.2,
+      shadowRadius: 14,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 18,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalHeaderLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    modalIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    modalSubtitle: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 1,
+    },
+    modalCloseBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.full,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalBody: {
+      padding: 18,
+      paddingBottom: 8,
+    },
+    sectionHeading: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      color: colors.primary,
+      marginBottom: 8,
+      marginTop: 4,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: 5,
+    },
+    chipRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: spacing.md,
+    },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingVertical: 9,
+      paddingHorizontal: 12,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.inputBg,
+    },
+    chipActive: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    chipText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    chipTextActive: {
+      color: "#ffffff",
+      fontWeight: "700",
+    },
+    modalFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    cancelBtn: {
+      flex: 1,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cancelText: {
+      color: colors.textSecondary,
+      fontWeight: "600",
+      fontSize: 14,
+    },
+    submitBtn: {
+      flex: 1.6,
+      flexDirection: "row",
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    submitBtnText: {
+      color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 14,
     },
   });
