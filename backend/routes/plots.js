@@ -21,14 +21,38 @@ const parseVehicles = (raw) => {
   return [];
 };
 
-// Get all plots sorted naturally (A1..A50, B1..B130)
+// Get all plots sorted naturally (Admin gets full details; residents do not receive phone numbers)
+// Get all plots sorted naturally (Admin gets full info; residents do not receive phone numbers for Open Plots)
 router.get("/", async (req, res) => {
   try {
+    const adminPin = req.headers["x-admin-pin"];
+    const isAdminRequest =
+      Boolean(adminPin) &&
+      Boolean(process.env.ADMIN_PIN) &&
+      adminPin === process.env.ADMIN_PIN;
+
     const plots = await Plot.find().lean();
     plots.sort((a, b) =>
       a.plotNo.localeCompare(b.plotNo, undefined, { numeric: true }),
     );
-    res.json(plots);
+
+    if (isAdminRequest) {
+      return res.json(plots);
+    }
+
+    const sanitized = plots.map((p) => {
+      if (p.plotStatus === "Open Plot") {
+        return {
+          _id: p._id,
+          plotNo: p.plotNo,
+          plotStatus: p.plotStatus,
+          owner: { name: p.owner?.name || "" },
+        };
+      }
+      return p;
+    });
+
+    res.json(sanitized);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
