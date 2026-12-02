@@ -35,8 +35,8 @@ interface Plot {
   _id: string;
   plotNo: string;
   plotStatus: PlotStatus;
-  owner: { name: string; phone: string; city?: string };
-  tenant?: { name: string; phone: string };
+  owner?: { name: string; phone?: string; city?: string };
+  tenant?: { name: string; phone?: string };
 }
 
 const PLOT_STATUS_OPTIONS: {
@@ -114,45 +114,54 @@ export default function PlotDirectoryScreen() {
     setModalVisible(true);
   };
 
-  const fetchPlots = useCallback(async (isPullRefresh = false) => {
-    if (isPullRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setWakingUp(false);
-
-    const slowTimer = setTimeout(() => setWakingUp(true), 3000);
-
-    try {
-      const response = await fetch(`${API_URL}?t=${Date.now()}`);
-      const rawText = await response.text();
-
-      if (!response.ok) {
-        console.warn(
-          `Server waking up or error (${response.status}):`,
-          rawText.slice(0, 120),
-        );
-        return;
+  const fetchPlots = useCallback(
+    async (isPullRefresh = false) => {
+      if (isPullRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
-
-      const data: Plot[] = JSON.parse(rawText);
-      const sorted = [...data].sort((a, b) => {
-        const pa = parsePlotOrder(a.plotNo);
-        const pb = parsePlotOrder(b.plotNo);
-        if (pa.prefix !== pb.prefix) return pa.prefix.localeCompare(pb.prefix);
-        return pa.num - pb.num;
-      });
-      setPlots(sorted);
-    } catch (error) {
-      console.error("Error fetching plots:", error);
-    } finally {
-      clearTimeout(slowTimer);
-      setLoading(false);
-      setRefreshing(false);
       setWakingUp(false);
-    }
-  }, []);
+
+      const slowTimer = setTimeout(() => setWakingUp(true), 3000);
+
+      try {
+        const headers: Record<string, string> = {};
+        if (isAdmin && adminPin) {
+          headers["x-admin-pin"] = adminPin;
+        }
+
+        const response = await fetch(`${API_URL}?t=${Date.now()}`, { headers });
+        const rawText = await response.text();
+
+        if (!response.ok) {
+          console.warn(
+            `Server waking up or error (${response.status}):`,
+            rawText.slice(0, 120),
+          );
+          return;
+        }
+
+        const data: Plot[] = JSON.parse(rawText);
+        const sorted = [...data].sort((a, b) => {
+          const pa = parsePlotOrder(a.plotNo);
+          const pb = parsePlotOrder(b.plotNo);
+          if (pa.prefix !== pb.prefix)
+            return pa.prefix.localeCompare(pb.prefix);
+          return pa.num - pb.num;
+        });
+        setPlots(sorted);
+      } catch (error) {
+        console.error("Error fetching plots:", error);
+      } finally {
+        clearTimeout(slowTimer);
+        setLoading(false);
+        setRefreshing(false);
+        setWakingUp(false);
+      }
+    },
+    [isAdmin, adminPin],
+  );
 
   useEffect(() => {
     fetchPlots();
@@ -241,9 +250,10 @@ export default function PlotDirectoryScreen() {
   };
 
   const handleDeletePlot = (plot: Plot) => {
+    const ownerLabel = plot.owner?.name ? ` (${plot.owner.name})` : "";
     Alert.alert(
       "Delete Plot?",
-      `Are you sure you want to delete Plot ${plot.plotNo} (${plot.owner.name})? This cannot be undone.`,
+      `Are you sure you want to delete Plot ${plot.plotNo}${ownerLabel}? This cannot be undone.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -283,12 +293,13 @@ export default function PlotDirectoryScreen() {
   const filteredPlots = useMemo(() => {
     const q = search.trim().toLowerCase();
     return plots.filter((p) => {
+      const canSearchPhone = isAdmin || p.plotStatus !== "Open Plot";
       const matchesSearch =
         !q ||
         p.plotNo.toLowerCase().includes(q) ||
-        p.owner.name.toLowerCase().includes(q) ||
+        (p.owner?.name || "").toLowerCase().includes(q) ||
         (p.tenant?.name || "").toLowerCase().includes(q) ||
-        p.owner.phone.includes(q);
+        (canSearchPhone && (p.owner?.phone || "").includes(q));
 
       const matchesStatus =
         statusFilter === "ALL" ||
@@ -297,7 +308,7 @@ export default function PlotDirectoryScreen() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [plots, search, statusFilter]);
+  }, [plots, search, statusFilter, isAdmin]);
 
   const hasActiveFilters = search.trim().length > 0 || statusFilter !== "ALL";
 
@@ -433,7 +444,11 @@ export default function PlotDirectoryScreen() {
           const isTenant =
             item.plotStatus === "Occupied - Tenant" &&
             Boolean(item.tenant?.phone);
-          const contactPhone = isTenant ? item.tenant!.phone : item.owner.phone;
+          const contactPhone = isTenant
+            ? item.tenant?.phone || ""
+            : item.owner?.phone || "";
+          const showContactControls =
+            Boolean(contactPhone) && (!isOpenPlot || isAdmin);
 
           return (
             <View style={sharedStyles.card}>
@@ -450,42 +465,67 @@ export default function PlotDirectoryScreen() {
                 </View>
               </View>
 
-              <Text style={styles.name}>{item.owner.name}</Text>
+              {Boolean(item.owner?.name) && (
+                <Text style={styles.name}>{item.owner!.name}</Text>
+              )}
 
               {item.plotStatus === "Occupied - Tenant" && item.tenant?.name ? (
                 <Text style={styles.subText}>Tenant: {item.tenant.name}</Text>
               ) : null}
 
-              <View style={styles.phoneRow}>
-                <Ionicons name="call-outline" size={13} color={colors.muted} />
-                <Text style={styles.phoneText}>
-                  {contactPhone} {isTenant ? "(Tenant)" : "(Owner)"}
-                </Text>
-              </View>
+              {showContactControls ? (
+                <>
+                  <View style={styles.phoneRow}>
+                    <Ionicons
+                      name="call-outline"
+                      size={13}
+                      color={colors.muted}
+                    />
+                    <Text style={styles.phoneText}>
+                      {contactPhone} {isTenant ? "(Tenant)" : "(Owner)"}
+                    </Text>
+                  </View>
 
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={styles.callBtn}
-                  activeOpacity={0.8}
-                  onPress={() => Linking.openURL(`tel:${contactPhone}`)}
-                >
-                  <Ionicons name="call" size={15} color="#ffffff" />
-                  <Text style={styles.actionText}>Call</Text>
-                </TouchableOpacity>
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={styles.callBtn}
+                      activeOpacity={0.8}
+                      onPress={() => Linking.openURL(`tel:${contactPhone}`)}
+                    >
+                      <Ionicons name="call" size={15} color="#ffffff" />
+                      <Text style={styles.actionText}>Call</Text>
+                    </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.waBtn}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    Linking.openURL(
-                      `https://wa.me/91${contactPhone.replace(/\D/g, "")}`,
-                    )
-                  }
-                >
-                  <Ionicons name="logo-whatsapp" size={16} color="#ffffff" />
-                  <Text style={styles.actionText}>WhatsApp</Text>
-                </TouchableOpacity>
-              </View>
+                    <TouchableOpacity
+                      style={styles.waBtn}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        Linking.openURL(
+                          `https://wa.me/91${contactPhone.replace(/\D/g, "")}`,
+                        )
+                      }
+                    >
+                      <Ionicons
+                        name="logo-whatsapp"
+                        size={16}
+                        color="#ffffff"
+                      />
+                      <Text style={styles.actionText}>WhatsApp</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : isOpenPlot && !isAdmin ? (
+                <View style={styles.phoneRow}>
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={13}
+                    color={colors.muted}
+                  />
+                  <Text style={styles.phoneText}>
+                    Contact details restricted to Committee Admins
+                  </Text>
+                </View>
+              ) : null}
 
               {isAdmin && (
                 <View style={styles.adminActionRow}>
@@ -541,7 +581,9 @@ export default function PlotDirectoryScreen() {
                 </View>
                 <View>
                   <Text style={styles.modalTitle}>
-                    {editingPlotId ? `Edit Plot ${plotNo}` : "Register New Plot"}
+                    {editingPlotId
+                      ? `Edit Plot ${plotNo}`
+                      : "Register New Plot"}
                   </Text>
                   <Text style={styles.modalSubtitle}>Krishna Vibhag</Text>
                 </View>
