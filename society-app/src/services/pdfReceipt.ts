@@ -150,7 +150,6 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
 
   if (Platform.OS === "android" && !isExpoGo) {
     try {
-      // Lazy require so Expo Go never crashes on missing native module
       const ReactNativeBlobUtil = require("react-native-blob-util").default;
       const cleanPath = tempFileUri.replace(/^file:\/\//, "");
 
@@ -176,7 +175,7 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
     }
   }
 
-  // Fallback for Expo Go or older Android setups
+  // Fallback for Expo Go or older Android versions
   if (Platform.OS === "android") {
     const permissions =
       await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
