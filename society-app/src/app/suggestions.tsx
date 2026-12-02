@@ -36,13 +36,21 @@ const CATEGORIES = [
 
 const CATEGORY_META: Record<
   (typeof CATEGORIES)[number],
-  { icon: keyof typeof Ionicons.glyphMap }
+  { icon: keyof typeof Ionicons.glyphMap; tint: string; bg: string }
 > = {
-  Water: { icon: "water-outline" },
-  Streetlight: { icon: "bulb-outline" },
-  Cleanliness: { icon: "sparkles-outline" },
-  Security: { icon: "shield-checkmark-outline" },
-  Other: { icon: "chatbox-ellipses-outline" },
+  Water: { icon: "water-outline", tint: "#0284c7", bg: "#e0f2fe" },
+  Streetlight: { icon: "bulb-outline", tint: "#d97706", bg: "#fef3c7" },
+  Cleanliness: { icon: "sparkles-outline", tint: "#059669", bg: "#d1fae5" },
+  Security: {
+    icon: "shield-checkmark-outline",
+    tint: "#4f46e5",
+    bg: "#e0e7ff",
+  },
+  Other: {
+    icon: "chatbox-ellipses-outline",
+    tint: "#64748b",
+    bg: "#f1f5f9",
+  },
 };
 
 const STATUSES = ["Received", "In Progress", "Resolved"] as const;
@@ -489,27 +497,19 @@ export default function SuggestionsScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 80}
       >
-        {/* Top Header Row */}
+        {/* Clean Header Bar with Balanced CTA Button */}
         <View style={styles.headerRow}>
           <View style={styles.titleGroup}>
-            <Text
-              style={styles.header}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
-            >
+            <Text style={styles.header} numberOfLines={1}>
               Suggestion Box
             </Text>
-            <View style={styles.privacyTagRow}>
-              <Ionicons
-                name="lock-closed"
-                size={12}
-                color={colors.success}
-              />
-              <Text style={styles.subHeaderLabel}>
-                100% private to your plot & committee
-              </Text>
-            </View>
+            <Text style={styles.subHeaderLabel} numberOfLines={1}>
+              {isAdmin
+                ? "Krishna Wing Committee Desk"
+                : residentPlotNo
+                  ? `Plot ${residentPlotNo} • Direct to Committee`
+                  : "Krishna Wing Resident Desk"}
+            </Text>
           </View>
 
           {isResidentLoggedIn && (
@@ -518,10 +518,20 @@ export default function SuggestionsScreen() {
               onPress={() => setCreateModalVisible(true)}
               activeOpacity={0.85}
             >
-              <Ionicons name="add" size={17} color="#ffffff" />
+              <View style={styles.btnIconCircle}>
+                <Ionicons name="add" size={15} color={colors.primary} />
+              </View>
               <Text style={styles.newSuggestionBtnText}>New Suggestion</Text>
             </TouchableOpacity>
           )}
+        </View>
+
+        {/* Full-Width Privacy Strip */}
+        <View style={styles.privacyBanner}>
+          <Ionicons name="lock-closed" size={13} color={colors.success} />
+          <Text style={styles.privacyBannerText}>
+            100% private to your plot & committee
+          </Text>
         </View>
 
         {/* Sign-in Gate if neither signed in as resident nor admin */}
@@ -555,71 +565,74 @@ export default function SuggestionsScreen() {
           </View>
         ) : (
           <>
-            {/* Admin-Only Summary Strip & Search */}
-            {isAdmin && (
-              <>
-                <View style={styles.summaryStrip}>
-                  <View style={styles.summaryLeft}>
-                    <View style={styles.summaryIconBox}>
-                      <Ionicons
-                        name="alert-circle-outline"
-                        size={19}
-                        color="#d97706"
-                      />
-                    </View>
-                    <View>
-                      <Text style={styles.summaryLabel}>Pending Action</Text>
-                      <Text style={styles.summaryValue}>
-                        {pendingCount}{" "}
-                        <Text style={styles.summaryMuted}>
-                          Open / {suggestions.length} Total
-                        </Text>
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.resolvedPill}>
+            {/* Status Summary Strip (Admin & Resident) */}
+            {suggestions.length > 0 && (
+              <View style={styles.summaryStrip}>
+                <View style={styles.summaryLeft}>
+                  <View style={styles.summaryIconBox}>
                     <Ionicons
-                      name="checkmark-done"
-                      size={14}
-                      color={colors.success}
+                      name="time-outline"
+                      size={18}
+                      color="#d97706"
                     />
-                    <Text style={styles.resolvedPillText}>
-                      {resolvedCount} Resolved
+                  </View>
+                  <View>
+                    <Text style={styles.summaryLabel}>
+                      {isAdmin ? "Pending Action" : "Your Submissions"}
+                    </Text>
+                    <Text style={styles.summaryValue}>
+                      {pendingCount}{" "}
+                      <Text style={styles.summaryMuted}>
+                        Open / {suggestions.length} Total
+                      </Text>
                     </Text>
                   </View>
                 </View>
 
-                <View style={styles.searchWrapper}>
+                <View style={styles.resolvedPill}>
                   <Ionicons
-                    name="search-outline"
-                    size={18}
-                    color={colors.muted}
-                    style={styles.searchIcon}
+                    name="checkmark-done"
+                    size={14}
+                    color={colors.success}
                   />
-                  <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search plot, category, or suggestion..."
-                    placeholderTextColor={colors.muted}
-                    value={search}
-                    onChangeText={setSearch}
-                    autoCorrect={false}
-                  />
-                  {search.length > 0 && (
-                    <TouchableOpacity
-                      onPress={() => setSearch("")}
-                      style={styles.clearBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Ionicons
-                        name="close-circle"
-                        size={18}
-                        color={colors.muted}
-                      />
-                    </TouchableOpacity>
-                  )}
+                  <Text style={styles.resolvedPillText}>
+                    {resolvedCount} Resolved
+                  </Text>
                 </View>
-              </>
+              </View>
+            )}
+
+            {/* Admin-Only Search Bar */}
+            {isAdmin && (
+              <View style={styles.searchWrapper}>
+                <Ionicons
+                  name="search-outline"
+                  size={18}
+                  color={colors.muted}
+                  style={styles.searchIcon}
+                />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search plot, category, or suggestion..."
+                  placeholderTextColor={colors.muted}
+                  value={search}
+                  onChangeText={setSearch}
+                  autoCorrect={false}
+                />
+                {search.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setSearch("")}
+                    style={styles.clearBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons
+                      name="close-circle"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  </TouchableOpacity>
+                )}
+              </View>
             )}
 
             {/* Status Filter Pills */}
@@ -646,6 +659,7 @@ export default function SuggestionsScreen() {
                         active && styles.filterPillActive,
                       ]}
                       onPress={() => setStatusFilter(tab.key)}
+                      activeOpacity={0.8}
                     >
                       <Text
                         style={[
@@ -677,11 +691,13 @@ export default function SuggestionsScreen() {
             >
               {filteredSuggestions.length === 0 ? (
                 <View style={[sharedStyles.card, styles.emptyCard]}>
-                  <Ionicons
-                    name="chatbox-ellipses-outline"
-                    size={34}
-                    color={colors.muted}
-                  />
+                  <View style={styles.emptyIconCircle}>
+                    <Ionicons
+                      name="chatbox-ellipses-outline"
+                      size={28}
+                      color={colors.primary}
+                    />
+                  </View>
                   <Text style={styles.emptyTitle}>No suggestions found</Text>
                   <Text style={styles.emptySub}>
                     {statusFilter !== "ALL" || search.trim()
@@ -690,38 +706,83 @@ export default function SuggestionsScreen() {
                         ? "No suggestions submitted by residents yet."
                         : "Tap '+ New Suggestion' above to share an idea with the committee."}
                   </Text>
+                  {isResidentLoggedIn &&
+                    statusFilter === "ALL" &&
+                    !search.trim() && (
+                      <TouchableOpacity
+                        style={styles.emptyActionBtn}
+                        onPress={() => setCreateModalVisible(true)}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons
+                          name="add-circle-outline"
+                          size={16}
+                          color={colors.primary}
+                        />
+                        <Text style={styles.emptyActionText}>
+                          Write First Suggestion
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                 </View>
               ) : (
                 filteredSuggestions.map((item) => {
                   const badge = getStatusStyle(item.status);
-                  const catIcon =
-                    CATEGORY_META[item.category]?.icon ||
-                    "chatbox-ellipses-outline";
+                  const catMeta =
+                    CATEGORY_META[item.category] || CATEGORY_META.Other;
                   const hasSavedReply = Boolean(item.adminReply?.trim());
                   const isEditingReply =
                     !hasSavedReply || Boolean(editingReplyIds[item._id]);
 
                   return (
-                    <View key={item._id} style={sharedStyles.card}>
+                    <View
+                      key={item._id}
+                      style={[
+                        sharedStyles.card,
+                        styles.suggestionCard,
+                        { borderLeftColor: catMeta.tint },
+                      ]}
+                    >
                       {/* Card Header */}
                       <View style={styles.cardHeader}>
                         <View style={styles.metaLeft}>
-                          {isAdmin && (
-                            <View style={styles.plotTag}>
-                              <Text style={styles.plotTagText}>
-                                Plot {item.plotNo}
+                          <View
+                            style={[
+                              styles.catIconBox,
+                              { backgroundColor: catMeta.bg },
+                            ]}
+                          >
+                            <Ionicons
+                              name={catMeta.icon}
+                              size={17}
+                              color={catMeta.tint}
+                            />
+                          </View>
+
+                          <View>
+                            <View style={styles.titleLine}>
+                              {isAdmin && (
+                                <View style={styles.plotTag}>
+                                  <Text style={styles.plotTagText}>
+                                    Plot {item.plotNo}
+                                  </Text>
+                                </View>
+                              )}
+                              <Text style={styles.categoryText}>
+                                {item.category}
                               </Text>
                             </View>
-                          )}
-                          <View style={styles.categoryBadge}>
-                            <Ionicons
-                              name={catIcon}
-                              size={14}
-                              color={colors.primary}
-                            />
-                            <Text style={styles.categoryText}>
-                              {item.category}
-                            </Text>
+
+                            <View style={styles.dateRow}>
+                              <Ionicons
+                                name="calendar-outline"
+                                size={11}
+                                color={colors.muted}
+                              />
+                              <Text style={styles.dateText}>
+                                {formatDate(item.createdAt)}
+                              </Text>
+                            </View>
                           </View>
                         </View>
 
@@ -743,18 +804,6 @@ export default function SuggestionsScreen() {
                             {item.status.toUpperCase()}
                           </Text>
                         </View>
-                      </View>
-
-                      {/* Date Meta */}
-                      <View style={styles.dateRow}>
-                        <Ionicons
-                          name="calendar-outline"
-                          size={12}
-                          color={colors.muted}
-                        />
-                        <Text style={styles.dateText}>
-                          Submitted on {formatDate(item.createdAt)}
-                        </Text>
                       </View>
 
                       {/* Suggestion Message */}
@@ -1004,11 +1053,11 @@ export default function SuggestionsScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.sectionHeading}>CATEGORY</Text>
+              <Text style={styles.sectionHeading}>SELECT CATEGORY</Text>
               <View style={styles.chipRow}>
                 {CATEGORIES.map((cat) => {
                   const active = category === cat;
-                  const iconName = CATEGORY_META[cat].icon;
+                  const meta = CATEGORY_META[cat];
                   return (
                     <TouchableOpacity
                       key={cat}
@@ -1017,9 +1066,9 @@ export default function SuggestionsScreen() {
                       onPress={() => setCategory(cat)}
                     >
                       <Ionicons
-                        name={iconName}
+                        name={meta.icon}
                         size={16}
-                        color={active ? "#ffffff" : colors.primary}
+                        color={active ? "#ffffff" : meta.tint}
                       />
                       <Text
                         style={[
@@ -1042,7 +1091,7 @@ export default function SuggestionsScreen() {
                 onChangeText={setMessage}
                 multiline
                 numberOfLines={4}
-                style={{ minHeight: 96, textAlignVertical: "top" }}
+                style={{ minHeight: 100, textAlignVertical: "top" }}
               />
             </ScrollView>
 
@@ -1102,43 +1151,70 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      gap: 12,
+      gap: 10,
       marginTop: spacing.md,
-      marginBottom: spacing.md,
+      marginBottom: spacing.sm,
     },
     titleGroup: {
       flex: 1,
-      flexShrink: 1,
+      minWidth: 0,
     },
     header: {
-      fontSize: 20,
-      fontWeight: "700",
+      fontSize: 21,
+      fontWeight: "800",
       color: colors.text,
-    },
-    privacyTagRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      marginTop: 2,
+      letterSpacing: -0.3,
     },
     subHeaderLabel: {
       fontSize: 12,
+      fontWeight: "500",
       color: colors.muted,
+      marginTop: 2,
     },
     newSuggestionBtn: {
       flexShrink: 0,
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
+      gap: 6,
       backgroundColor: colors.primary,
-      paddingHorizontal: 13,
+      paddingLeft: 8,
+      paddingRight: 13,
       paddingVertical: 8,
-      borderRadius: radius.md,
+      borderRadius: radius.full,
+      elevation: 2,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.22,
+      shadowRadius: 4,
+    },
+    btnIconCircle: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: "#ffffff",
+      alignItems: "center",
+      justifyContent: "center",
     },
     newSuggestionBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 12.5,
+      letterSpacing: 0.1,
+    },
+    privacyBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: colors.successLight,
+      borderRadius: radius.md,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+      marginBottom: spacing.sm,
+    },
+    privacyBannerText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.success,
     },
     signInCard: {
       alignItems: "center",
@@ -1255,7 +1331,7 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 6,
+      paddingVertical: 7,
       borderRadius: radius.full,
     },
     filterPillActive: {
@@ -1269,16 +1345,25 @@ const createStyles = (colors: ThemeColors) =>
     },
     filterPillTextActive: {
       color: "#ffffff",
+      fontWeight: "700",
     },
     emptyCard: {
       alignItems: "center",
       paddingVertical: spacing.xl,
     },
+    emptyIconCircle: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     emptyTitle: {
       fontSize: 16,
       fontWeight: "700",
       color: colors.text,
-      marginTop: spacing.sm,
+      marginTop: spacing.md,
     },
     emptySub: {
       fontSize: 13,
@@ -1286,34 +1371,61 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: 4,
       textAlign: "center",
       paddingHorizontal: spacing.md,
+      lineHeight: 19,
+    },
+    emptyActionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: spacing.md,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: radius.full,
+      backgroundColor: colors.primaryLight,
+    },
+    emptyActionText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    suggestionCard: {
+      borderLeftWidth: 4,
     },
     cardHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
-      alignItems: "center",
+      alignItems: "flex-start",
       gap: 8,
     },
     metaLeft: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: 10,
+      flex: 1,
+    },
+    catIconBox: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    titleLine: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
       flexWrap: "wrap",
     },
     plotTag: {
       backgroundColor: colors.primaryLight,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
       borderRadius: radius.sm,
     },
     plotTagText: {
       color: colors.primary,
-      fontSize: 12,
+      fontSize: 11.5,
       fontWeight: "800",
-    },
-    categoryBadge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
     },
     categoryText: {
       fontSize: 15,
@@ -1324,9 +1436,9 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: radius.sm,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: radius.full,
     },
     statusDot: {
       width: 6,
@@ -1334,28 +1446,29 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: 3,
     },
     statusText: {
-      fontSize: 11,
+      fontSize: 10.5,
       fontWeight: "800",
+      letterSpacing: 0.3,
     },
     dateRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      marginTop: 5,
+      marginTop: 2,
     },
     dateText: {
-      fontSize: 12,
+      fontSize: 11.5,
       color: colors.muted,
       fontWeight: "500",
     },
     messageText: {
-      fontSize: 15,
+      fontSize: 14.5,
       color: colors.text,
-      marginTop: spacing.sm,
-      lineHeight: 22,
+      marginTop: spacing.md,
+      lineHeight: 21,
     },
     replyBox: {
-      marginTop: spacing.xs,
+      marginTop: spacing.md,
       padding: 12,
       borderRadius: radius.md,
       backgroundColor: colors.successLight,
