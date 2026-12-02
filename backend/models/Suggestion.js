@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const complaintSchema = new mongoose.Schema(
+const suggestionSchema = new mongoose.Schema(
   {
     plotNo: {
       type: String,
@@ -30,7 +30,7 @@ const complaintSchema = new mongoose.Schema(
       default: "",
     },
   },
-  { timestamps: true },
+  { timestamps: true }
 );
 
-module.exports = mongoose.model("Complaint", complaintSchema);
+module.exports = mongoose.model("Suggestion", suggestionSchema);

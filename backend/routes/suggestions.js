@@ -1,11 +1,11 @@
 const express = require("express");
-const Complaint = require("../models/Complaint");
+const Suggestion = require("../models/Suggestion");
 const requireAdmin = require("../middleware/adminAuth");
 const requireResident = require("../middleware/residentAuth");
 
 const router = express.Router();
 
-// Get complaints (Admin gets all; signed-in resident gets ONLY their own plot's)
+// Get suggestions (Admin gets all; signed-in resident gets ONLY their own plot's)
 router.get("/", async (req, res) => {
   try {
     const adminPin = req.headers["x-admin-pin"];
@@ -14,20 +14,20 @@ router.get("/", async (req, res) => {
       process.env.ADMIN_PIN &&
       adminPin === process.env.ADMIN_PIN
     ) {
-      const allComplaints = await Complaint.find()
+      const allSuggestions = await Suggestion.find()
         .sort({ createdAt: -1 })
         .lean();
-      return res.json(allComplaints);
+      return res.json(allSuggestions);
     }
 
     return requireResident(req, res, async () => {
       try {
-        const myComplaints = await Complaint.find({
+        const mySuggestions = await Suggestion.find({
           plotNo: req.resident.plotNo,
         })
           .sort({ createdAt: -1 })
           .lean();
-        res.json(myComplaints);
+        res.json(mySuggestions);
       } catch (err) {
         res.status(500).json({ error: err.message });
       }
@@ -37,14 +37,14 @@ router.get("/", async (req, res) => {
   }
 });
 
-// Submit a private complaint (Verified resident only)
+// Submit a private suggestion (Verified resident only)
 router.post("/", requireResident, async (req, res) => {
   try {
     const { category, message } = req.body;
     if (!message || !message.trim()) {
       return res
         .status(400)
-        .json({ error: "Please write your complaint details." });
+        .json({ error: "Please write your suggestion details." });
     }
 
     const allowedCategories = [
@@ -58,19 +58,19 @@ router.post("/", requireResident, async (req, res) => {
       ? category
       : "Other";
 
-    const complaint = await Complaint.create({
+    const suggestion = await Suggestion.create({
       plotNo: req.resident.plotNo,
       category: cleanCategory,
       message: message.trim(),
     });
 
-    req.app.get("io")?.emit("complaints:updated", {
+    req.app.get("io")?.emit("suggestions:updated", {
       type: "created",
-      complaint,
-      plotNo: complaint.plotNo,
+      suggestion,
+      plotNo: suggestion.plotNo,
     });
 
-    res.status(201).json(complaint);
+    res.status(201).json(suggestion);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -90,19 +90,19 @@ router.patch("/:id", requireAdmin, async (req, res) => {
       updates.adminReply = adminReply.trim();
     }
 
-    const updated = await Complaint.findByIdAndUpdate(
+    const updated = await Suggestion.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
       { new: true },
     );
 
     if (!updated) {
-      return res.status(404).json({ error: "Complaint not found." });
+      return res.status(404).json({ error: "Suggestion not found." });
     }
 
-    req.app.get("io")?.emit("complaints:updated", {
+    req.app.get("io")?.emit("suggestions:updated", {
       type: "updated",
-      complaint: updated,
+      suggestion: updated,
       plotNo: updated.plotNo,
     });
 
