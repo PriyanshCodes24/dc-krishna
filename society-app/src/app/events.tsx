@@ -567,7 +567,7 @@ export default function EventsScreen() {
                 <View>
                   <Text style={styles.modalTitle}>Publish New Invite</Text>
                   <Text style={styles.modalSubtitle}>
-                    Notify Krishna Wing Residents
+                    Notify Krishna Vibhag
                   </Text>
                 </View>
               </View>

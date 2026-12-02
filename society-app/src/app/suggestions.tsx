@@ -505,10 +505,10 @@ export default function SuggestionsScreen() {
             </Text>
             <Text style={styles.subHeaderLabel} numberOfLines={1}>
               {isAdmin
-                ? "Krishna Wing Committee Desk"
+                ? "Krishna Vibhag Committee Desk"
                 : residentPlotNo
                   ? `Plot ${residentPlotNo} • Direct to Committee`
-                  : "Krishna Wing Resident Desk"}
+                  : "Krishna Vibhag Resident Desk"}
             </Text>
           </View>
 

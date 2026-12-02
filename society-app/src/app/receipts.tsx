@@ -550,7 +550,7 @@ export default function ReceiptsScreen() {
                 </View>
                 <View>
                   <Text style={styles.modalTitle}>Issue Digital Receipt</Text>
-                  <Text style={styles.modalSubtitle}>Krishna Wing</Text>
+                  <Text style={styles.modalSubtitle}>Krishna Vibhag</Text>
                 </View>
               </View>
               <TouchableOpacity

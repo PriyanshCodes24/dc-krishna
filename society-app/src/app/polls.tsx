@@ -735,7 +735,7 @@ export default function PollsScreen() {
                 <View>
                   <Text style={styles.modalTitle}>Create Society Poll</Text>
                   <Text style={styles.modalSubtitle}>
-                    Krishna Wing • 1 Vote Per Plot
+                    Krishna Vibhag • 1 Vote Per Plot
                   </Text>
                 </View>
               </View>

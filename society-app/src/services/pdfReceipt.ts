@@ -29,8 +29,11 @@ const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
           
           <!-- Letterhead Header -->
           <div style="background-color: #1e3a8a; padding: 26px 24px; text-align: center; color: #ffffff;">
-            <h1 style="margin: 0; font-size: 22px; letter-spacing: 1.5px; font-weight: 800;">DC-KRISHNA RESIDENCY</h1>
-            <p style="margin: 6px 0 0; font-size: 13px; color: #dbeafe; letter-spacing: 0.5px; text-transform: uppercase;">
+            <h1 style="margin: 0; font-size: 22px; letter-spacing: 1.5px; font-weight: 800;">KRISHNA VIBHAG</h1>
+            <p style="margin: 4px 0 0; font-size: 13px; font-weight: 700; color: #93c5fd; letter-spacing: 1.2px; text-transform: uppercase;">
+              DHARTI CITY
+            </p>
+            <p style="margin: 8px 0 0; font-size: 12px; color: #dbeafe; letter-spacing: 0.6px; text-transform: uppercase;">
               Official ${receipt.category} Receipt
             </p>
           </div>
