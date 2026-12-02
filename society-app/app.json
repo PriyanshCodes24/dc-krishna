@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "DC-Krishna Residency",
+    "name": "Krishna",
     "slug": "dc-krishna",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,10 +13,8 @@
     "android": {
       "package": "com.dckrishna.societyapp",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#0c1b33"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -29,9 +27,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#0c1b33",
+          "image": "./assets/images/icon.png",
+          "imageWidth": 200
         }
       ],
       "expo-video",
