@@ -197,9 +197,9 @@ function AppTabs() {
           }}
         />
         <Tabs.Screen
-          name="complaints"
+          name="suggestions"
           options={{
-            title: "Complaints",
+            title: "Suggestions",
             tabBarIcon: ({ color, size }) => (
               <Ionicons
                 name="chatbox-ellipses-outline"

@@ -23,7 +23,7 @@ import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput } from "../components/AppInput";
 
-const API_URL = `${API_BASE_URL}/complaints`;
+const API_URL = `${API_BASE_URL}/suggestions`;
 const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
 
 const CATEGORIES = [
@@ -48,15 +48,15 @@ const CATEGORY_META: Record<
 const STATUSES = ["Received", "In Progress", "Resolved"] as const;
 
 type Category = (typeof CATEGORIES)[number];
-type ComplaintStatus = (typeof STATUSES)[number];
-type StatusFilter = "ALL" | ComplaintStatus;
+type SuggestionStatus = (typeof STATUSES)[number];
+type StatusFilter = "ALL" | SuggestionStatus;
 
-interface Complaint {
+interface Suggestion {
   _id: string;
   plotNo: string;
   category: Category;
   message: string;
-  status: ComplaintStatus;
+  status: SuggestionStatus;
   adminReply?: string;
   createdAt: string;
 }
@@ -68,13 +68,13 @@ const parseJsonSafe = async (res: Response) => {
   } catch {
     throw new Error(
       res.status === 404
-        ? "Complaints API is not live on the server yet. Please deploy backend updates."
+        ? "Suggestions API is not live on the server yet. Please deploy backend updates."
         : "Server is waking up or unavailable. Please try again in a few seconds.",
     );
   }
 };
 
-export default function ComplaintsScreen() {
+export default function SuggestionsScreen() {
   const {
     isAdmin,
     adminPin,
@@ -86,19 +86,19 @@ export default function ComplaintsScreen() {
   const { colors, sharedStyles } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [search, setSearch] = useState("");
 
-  // Resident New Complaint Modal state
+  // Resident New Suggestion Modal state
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [category, setCategory] = useState<Category>("Water");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin inline reply drafts & edit-lock state keyed by complaint _id
+  // Admin inline reply drafts & edit-lock state keyed by suggestion _id
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [editingReplyIds, setEditingReplyIds] = useState<
     Record<string, boolean>
@@ -118,10 +118,10 @@ export default function ComplaintsScreen() {
     resetForm();
   };
 
-  const fetchComplaints = useCallback(
+  const fetchSuggestions = useCallback(
     async (showSpinner = false) => {
       if (!canAccess) {
-        setComplaints([]);
+        setSuggestions([]);
         setLoading(false);
         return;
       }
@@ -140,20 +140,20 @@ export default function ComplaintsScreen() {
         const res = await fetch(`${API_URL}?t=${Date.now()}`, { headers });
         const data = await parseJsonSafe(res);
         if (res.ok && Array.isArray(data)) {
-          const valid = data.filter((c) => c && c._id);
-          setComplaints(valid);
+          const valid = data.filter((s) => s && s._id);
+          setSuggestions(valid);
           setReplyDrafts((prev) => {
             const next = { ...prev };
-            valid.forEach((c: Complaint) => {
-              if (next[c._id] === undefined) {
-                next[c._id] = c.adminReply || "";
+            valid.forEach((s: Suggestion) => {
+              if (next[s._id] === undefined) {
+                next[s._id] = s.adminReply || "";
               }
             });
             return next;
           });
         }
       } catch (err: any) {
-        console.warn("Complaints fetch skipped:", err.message);
+        console.warn("Suggestions fetch skipped:", err.message);
       } finally {
         setLoading(false);
         if (showSpinner) setRefreshing(false);
@@ -164,17 +164,17 @@ export default function ComplaintsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchComplaints();
+      fetchSuggestions();
 
       const socket = io(SOCKET_URL, {
         transports: ["websocket", "polling"],
       });
 
       socket.on(
-        "complaints:updated",
+        "suggestions:updated",
         (payload: {
           type: string;
-          complaint?: Complaint;
+          suggestion?: Suggestion;
           id?: string;
           plotNo?: string;
         }) => {
@@ -187,42 +187,42 @@ export default function ComplaintsScreen() {
 
           if (!isRelevant) return;
 
-          if (payload.type === "created" && payload.complaint?._id) {
-            setComplaints((prev) =>
-              prev.some((c) => c._id === payload.complaint!._id)
+          if (payload.type === "created" && payload.suggestion?._id) {
+            setSuggestions((prev) =>
+              prev.some((s) => s._id === payload.suggestion!._id)
                 ? prev
-                : [payload.complaint!, ...prev],
+                : [payload.suggestion!, ...prev],
             );
-          } else if (payload.type === "updated" && payload.complaint?._id) {
-            setComplaints((prev) =>
-              prev.map((c) =>
-                c._id === payload.complaint!._id ? payload.complaint! : c,
+          } else if (payload.type === "updated" && payload.suggestion?._id) {
+            setSuggestions((prev) =>
+              prev.map((s) =>
+                s._id === payload.suggestion!._id ? payload.suggestion! : s,
               ),
             );
           } else if (payload.type === "deleted" && payload.id) {
-            setComplaints((prev) => prev.filter((c) => c._id !== payload.id));
+            setSuggestions((prev) => prev.filter((s) => s._id !== payload.id));
           } else {
-            fetchComplaints();
+            fetchSuggestions();
           }
         },
       );
 
       const interval = setInterval(() => {
-        fetchComplaints();
+        fetchSuggestions();
       }, 20000);
 
       return () => {
         socket.disconnect();
         clearInterval(interval);
       };
-    }, [fetchComplaints, canAccess, isAdmin, residentPlotNo]),
+    }, [fetchSuggestions, canAccess, isAdmin, residentPlotNo]),
   );
 
-  const handleSubmitComplaint = async () => {
+  const handleSubmitSuggestion = async () => {
     if (!isResidentLoggedIn || !residentToken) {
       Alert.alert(
         "Sign In Required",
-        "Please sign in with your Plot No to send a private complaint.",
+        "Please sign in with your Plot No to send a private suggestion.",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Sign In", onPress: openLoginModal },
@@ -232,7 +232,7 @@ export default function ComplaintsScreen() {
     }
 
     if (!message.trim()) {
-      Alert.alert("Missing Details", "Please describe your issue first.");
+      Alert.alert("Missing Details", "Please write your suggestion first.");
       return;
     }
 
@@ -251,19 +251,19 @@ export default function ComplaintsScreen() {
       });
       const created = await parseJsonSafe(res);
       if (!res.ok) {
-        throw new Error(created.error || "Failed to send complaint.");
+        throw new Error(created.error || "Failed to send suggestion.");
       }
 
       setCreateModalVisible(false);
       resetForm();
       if (created?._id) {
-        setComplaints((prev) =>
-          prev.some((c) => c._id === created._id) ? prev : [created, ...prev],
+        setSuggestions((prev) =>
+          prev.some((s) => s._id === created._id) ? prev : [created, ...prev],
         );
       }
       Alert.alert(
-        "Complaint Sent",
-        "Your private complaint has been sent to the Krishna Wing Committee.",
+        "Suggestion Sent",
+        "Your private suggestion has been sent to the Krishna Wing Committee.",
       );
     } catch (err: any) {
       Alert.alert("Error", err.message);
@@ -273,13 +273,13 @@ export default function ComplaintsScreen() {
   };
 
   const handleStatusChange = async (
-    complaintId: string,
-    newStatus: ComplaintStatus,
+    suggestionId: string,
+    newStatus: SuggestionStatus,
   ) => {
-    setSavingId(complaintId);
+    setSavingId(suggestionId);
     try {
-      const target = complaints.find((c) => c._id === complaintId);
-      const res = await fetch(`${API_URL}/${complaintId}`, {
+      const target = suggestions.find((s) => s._id === suggestionId);
+      const res = await fetch(`${API_URL}/${suggestionId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -296,8 +296,8 @@ export default function ComplaintsScreen() {
       }
 
       if (updated?._id) {
-        setComplaints((prev) =>
-          prev.map((c) => (c._id === updated._id ? updated : c)),
+        setSuggestions((prev) =>
+          prev.map((s) => (s._id === updated._id ? updated : s)),
         );
       }
     } catch (err: any) {
@@ -307,10 +307,10 @@ export default function ComplaintsScreen() {
     }
   };
 
-  const handleSaveReply = async (complaintId: string) => {
-    const target = complaints.find((c) => c._id === complaintId);
+  const handleSaveReply = async (suggestionId: string) => {
+    const target = suggestions.find((s) => s._id === suggestionId);
     const trimmedReply = (
-      replyDrafts[complaintId] ??
+      replyDrafts[suggestionId] ??
       target?.adminReply ??
       ""
     ).trim();
@@ -320,9 +320,9 @@ export default function ComplaintsScreen() {
       return;
     }
 
-    setSavingId(complaintId);
+    setSavingId(suggestionId);
     try {
-      const res = await fetch(`${API_URL}/${complaintId}`, {
+      const res = await fetch(`${API_URL}/${suggestionId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -339,16 +339,16 @@ export default function ComplaintsScreen() {
       }
 
       if (updated?._id) {
-        setComplaints((prev) =>
-          prev.map((c) => (c._id === updated._id ? updated : c)),
+        setSuggestions((prev) =>
+          prev.map((s) => (s._id === updated._id ? updated : s)),
         );
         setReplyDrafts((prev) => ({
           ...prev,
-          [complaintId]: updated.adminReply || "",
+          [suggestionId]: updated.adminReply || "",
         }));
         setEditingReplyIds((prev) => ({
           ...prev,
-          [complaintId]: false,
+          [suggestionId]: false,
         }));
       }
     } catch (err: any) {
@@ -358,10 +358,12 @@ export default function ComplaintsScreen() {
     }
   };
 
-  const handleDeleteComplaint = (item: Complaint) => {
+  const handleDeleteSuggestion = (item: Suggestion) => {
+    if (!isAdmin) return;
+
     Alert.alert(
-      "Delete Complaint?",
-      `Are you sure you want to delete this ${item.category} complaint from Plot ${item.plotNo}? This cannot be undone.`,
+      "Delete Suggestion?",
+      `Are you sure you want to delete this ${item.category} suggestion from Plot ${item.plotNo}? This cannot be undone.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -378,9 +380,9 @@ export default function ComplaintsScreen() {
               });
               const data = await parseJsonSafe(res);
               if (!res.ok) {
-                throw new Error(data.error || "Failed to delete complaint.");
+                throw new Error(data.error || "Failed to delete suggestion.");
               }
-              setComplaints((prev) => prev.filter((c) => c._id !== item._id));
+              setSuggestions((prev) => prev.filter((s) => s._id !== item._id));
             } catch (err: any) {
               Alert.alert("Error", err.message);
             } finally {
@@ -392,7 +394,7 @@ export default function ComplaintsScreen() {
     );
   };
 
-  const startEditingReply = (item: Complaint) => {
+  const startEditingReply = (item: Suggestion) => {
     setReplyDrafts((prev) => ({
       ...prev,
       [item._id]: item.adminReply || "",
@@ -403,7 +405,7 @@ export default function ComplaintsScreen() {
     }));
   };
 
-  const cancelEditingReply = (item: Complaint) => {
+  const cancelEditingReply = (item: Suggestion) => {
     setReplyDrafts((prev) => ({
       ...prev,
       [item._id]: item.adminReply || "",
@@ -426,7 +428,7 @@ export default function ComplaintsScreen() {
     }
   };
 
-  const getStatusStyle = (status: ComplaintStatus) => {
+  const getStatusStyle = (status: SuggestionStatus) => {
     if (status === "Resolved") {
       return {
         bg: colors.successLight,
@@ -449,33 +451,33 @@ export default function ComplaintsScreen() {
   };
 
   const pendingCount = useMemo(
-    () => complaints.filter((c) => c.status !== "Resolved").length,
-    [complaints],
+    () => suggestions.filter((s) => s.status !== "Resolved").length,
+    [suggestions],
   );
 
   const resolvedCount = useMemo(
-    () => complaints.filter((c) => c.status === "Resolved").length,
-    [complaints],
+    () => suggestions.filter((s) => s.status === "Resolved").length,
+    [suggestions],
   );
 
-  const filteredComplaints = useMemo(() => {
+  const filteredSuggestions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return complaints.filter((c) => {
-      if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
+    return suggestions.filter((s) => {
+      if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        c.plotNo.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q) ||
-        c.message.toLowerCase().includes(q)
+        s.plotNo.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        s.message.toLowerCase().includes(q)
       );
     });
-  }, [complaints, statusFilter, search]);
+  }, [suggestions, statusFilter, search]);
 
-  if (loading && complaints.length === 0 && canAccess) {
+  if (loading && suggestions.length === 0 && canAccess) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.loadingText}>Loading private complaints...</Text>
+        <Text style={styles.loadingText}>Loading private suggestions...</Text>
       </SafeAreaView>
     );
   }
@@ -496,7 +498,7 @@ export default function ComplaintsScreen() {
               adjustsFontSizeToFit
               minimumFontScale={0.85}
             >
-              Complaint Box
+              Suggestion Box
             </Text>
             <View style={styles.privacyTagRow}>
               <Ionicons
@@ -512,12 +514,12 @@ export default function ComplaintsScreen() {
 
           {isResidentLoggedIn && (
             <TouchableOpacity
-              style={styles.newComplaintBtn}
+              style={styles.newSuggestionBtn}
               onPress={() => setCreateModalVisible(true)}
               activeOpacity={0.85}
             >
               <Ionicons name="add" size={17} color="#ffffff" />
-              <Text style={styles.newComplaintBtnText}>New Issue</Text>
+              <Text style={styles.newSuggestionBtnText}>New Suggestion</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -532,11 +534,11 @@ export default function ComplaintsScreen() {
                 color={colors.primary}
               />
             </View>
-            <Text style={styles.signInTitle}>Private Resident Helpdesk</Text>
+            <Text style={styles.signInTitle}>Private Resident Desk</Text>
             <Text style={styles.helperText}>
-              Sign in with your Krishna wing Plot No to report water,
-              streetlight, cleanliness, or security issues directly to the
-              committee.
+              Sign in with your Krishna wing Plot No to share water,
+              streetlight, cleanliness, or security suggestions directly with
+              the committee.
             </Text>
             <TouchableOpacity
               style={[
@@ -570,7 +572,7 @@ export default function ComplaintsScreen() {
                       <Text style={styles.summaryValue}>
                         {pendingCount}{" "}
                         <Text style={styles.summaryMuted}>
-                          Open / {complaints.length} Total
+                          Open / {suggestions.length} Total
                         </Text>
                       </Text>
                     </View>
@@ -597,7 +599,7 @@ export default function ComplaintsScreen() {
                   />
                   <TextInput
                     style={styles.searchInput}
-                    placeholder="Search plot, category, or issue..."
+                    placeholder="Search plot, category, or suggestion..."
                     placeholderTextColor={colors.muted}
                     value={search}
                     onChangeText={setSearch}
@@ -629,7 +631,7 @@ export default function ComplaintsScreen() {
               >
                 {(
                   [
-                    { key: "ALL", label: `All (${complaints.length})` },
+                    { key: "ALL", label: `All (${suggestions.length})` },
                     { key: "Received", label: "Received" },
                     { key: "In Progress", label: "In Progress" },
                     { key: "Resolved", label: "Resolved" },
@@ -659,7 +661,7 @@ export default function ComplaintsScreen() {
               </ScrollView>
             </View>
 
-            {/* Complaints Feed */}
+            {/* Suggestions Feed */}
             <ScrollView
               contentContainerStyle={{ paddingBottom: 140 }}
               showsVerticalScrollIndicator={false}
@@ -667,30 +669,30 @@ export default function ComplaintsScreen() {
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
-                  onRefresh={() => fetchComplaints(true)}
+                  onRefresh={() => fetchSuggestions(true)}
                   colors={[colors.accent]}
                   tintColor={colors.accent}
                 />
               }
             >
-              {filteredComplaints.length === 0 ? (
+              {filteredSuggestions.length === 0 ? (
                 <View style={[sharedStyles.card, styles.emptyCard]}>
                   <Ionicons
                     name="chatbox-ellipses-outline"
                     size={34}
                     color={colors.muted}
                   />
-                  <Text style={styles.emptyTitle}>No complaints found</Text>
+                  <Text style={styles.emptyTitle}>No suggestions found</Text>
                   <Text style={styles.emptySub}>
                     {statusFilter !== "ALL" || search.trim()
                       ? "Try clearing your search or switching status filters above."
                       : isAdmin
-                        ? "No complaints submitted by residents yet."
-                        : "Tap '+ New Issue' above if you need help from the committee."}
+                        ? "No suggestions submitted by residents yet."
+                        : "Tap '+ New Suggestion' above to share an idea with the committee."}
                   </Text>
                 </View>
               ) : (
-                filteredComplaints.map((item) => {
+                filteredSuggestions.map((item) => {
                   const badge = getStatusStyle(item.status);
                   const catIcon =
                     CATEGORY_META[item.category]?.icon ||
@@ -755,7 +757,7 @@ export default function ComplaintsScreen() {
                         </Text>
                       </View>
 
-                      {/* Issue Description */}
+                      {/* Suggestion Message */}
                       <Text style={styles.messageText}>{item.message}</Text>
 
                       {/* Official Reply Display for Residents */}
@@ -859,7 +861,7 @@ export default function ComplaintsScreen() {
                                     styles.adminDeleteBtn,
                                     { marginLeft: "auto" },
                                   ]}
-                                  onPress={() => handleDeleteComplaint(item)}
+                                  onPress={() => handleDeleteSuggestion(item)}
                                   disabled={savingId === item._id}
                                   activeOpacity={0.8}
                                 >
@@ -931,7 +933,7 @@ export default function ComplaintsScreen() {
                                     styles.adminDeleteBtn,
                                     { marginLeft: "auto" },
                                   ]}
-                                  onPress={() => handleDeleteComplaint(item)}
+                                  onPress={() => handleDeleteSuggestion(item)}
                                   disabled={savingId === item._id}
                                   activeOpacity={0.8}
                                 >
@@ -958,7 +960,7 @@ export default function ComplaintsScreen() {
         )}
       </KeyboardAvoidingView>
 
-      {/* Resident New Complaint Modal */}
+      {/* Resident New Suggestion Modal */}
       <Modal
         visible={createModalVisible}
         transparent
@@ -981,7 +983,7 @@ export default function ComplaintsScreen() {
                   />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>New Private Complaint</Text>
+                  <Text style={styles.modalTitle}>New Private Suggestion</Text>
                   <Text style={styles.modalSubtitle}>
                     Plot {residentPlotNo} • Visible only to Committee
                   </Text>
@@ -1002,7 +1004,7 @@ export default function ComplaintsScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.sectionHeading}>ISSUE CATEGORY</Text>
+              <Text style={styles.sectionHeading}>CATEGORY</Text>
               <View style={styles.chipRow}>
                 {CATEGORIES.map((cat) => {
                   const active = category === cat;
@@ -1032,10 +1034,10 @@ export default function ComplaintsScreen() {
                 })}
               </View>
 
-              <Text style={styles.sectionHeading}>ISSUE DETAILS</Text>
-              <Text style={styles.label}>Describe Your Issue *</Text>
+              <Text style={styles.sectionHeading}>SUGGESTION DETAILS</Text>
+              <Text style={styles.label}>Your Suggestion *</Text>
               <AppInput
-                placeholder="e.g. Streetlight outside B-block is flickering since last night"
+                placeholder="e.g. Add extra seating near the garden walking track"
                 value={message}
                 onChangeText={setMessage}
                 multiline
@@ -1056,7 +1058,7 @@ export default function ComplaintsScreen() {
 
               <TouchableOpacity
                 style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
-                onPress={handleSubmitComplaint}
+                onPress={handleSubmitSuggestion}
                 disabled={submitting}
                 activeOpacity={0.85}
               >
@@ -1069,7 +1071,7 @@ export default function ComplaintsScreen() {
                       size={16}
                       color="#ffffff"
                     />
-                    <Text style={styles.submitBtnText}>Send Complaint</Text>
+                    <Text style={styles.submitBtnText}>Send Suggestion</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1123,7 +1125,7 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 12,
       color: colors.muted,
     },
-    newComplaintBtn: {
+    newSuggestionBtn: {
       flexShrink: 0,
       flexDirection: "row",
       alignItems: "center",
@@ -1133,7 +1135,7 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: 8,
       borderRadius: radius.md,
     },
-    newComplaintBtnText: {
+    newSuggestionBtnText: {
       color: "#ffffff",
       fontWeight: "700",
       fontSize: 13,
