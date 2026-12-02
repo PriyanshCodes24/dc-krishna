@@ -7,6 +7,10 @@ import {
   Alert,
   ScrollView,
   RefreshControl,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
@@ -36,6 +40,8 @@ interface Poll {
   createdAt: string;
 }
 
+type PollFilter = "ALL" | "OPEN" | "CLOSED" | "MY_VOTES";
+
 const parseJsonSafe = async (res: Response) => {
   const text = await res.text();
   try {
@@ -62,12 +68,32 @@ export default function PollsScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [polls, setPolls] = useState<Poll[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<PollFilter>("ALL");
+
+  // Create Poll Modal states
+  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [question, setQuestion] = useState("");
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
-  const [votingPollId, setVotingPollId] = useState<string | null>(null);
+
+  // Voting & Admin action states
+  const [votingOptionId, setVotingOptionId] = useState<string | null>(null);
+  const [togglingPollId, setTogglingPollId] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setQuestion("");
+    setDescription("");
+    setOptions(["Yes", "No"]);
+  };
+
+  const closeCreateModal = () => {
+    if (submitting) return;
+    setCreateModalVisible(false);
+    resetForm();
+  };
 
   const fetchPolls = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -82,6 +108,7 @@ export default function PollsScreen() {
     } catch (err) {
       console.error("Failed to fetch polls:", err);
     } finally {
+      setLoading(false);
       if (showSpinner) setRefreshing(false);
     }
   }, []);
@@ -172,9 +199,8 @@ export default function PollsScreen() {
       const created = await parseJsonSafe(res);
       if (!res.ok) throw new Error(created.error || "Failed to create poll");
 
-      setQuestion("");
-      setDescription("");
-      setOptions(["Yes", "No"]);
+      setCreateModalVisible(false);
+      resetForm();
       if (created?._id) {
         setPolls((prev) =>
           prev.some((p) => p._id === created._id) ? prev : [created, ...prev],
@@ -188,7 +214,7 @@ export default function PollsScreen() {
   };
 
   const handleVote = async (poll: Poll, optionId: string) => {
-    if (votingPollId === poll._id) return;
+    if (votingOptionId) return;
 
     if (poll.isClosed) {
       Alert.alert("Voting Closed", "This poll is no longer accepting votes.");
@@ -207,7 +233,7 @@ export default function PollsScreen() {
       return;
     }
 
-    setVotingPollId(poll._id);
+    setVotingOptionId(optionId);
     try {
       const res = await fetch(`${API_URL}/${poll._id}/vote`, {
         method: "POST",
@@ -234,11 +260,13 @@ export default function PollsScreen() {
     } catch (err: any) {
       Alert.alert("Error", err.message || "Could not record vote.");
     } finally {
-      setVotingPollId(null);
+      setVotingOptionId(null);
     }
   };
 
   const handleToggleClose = async (pollId: string) => {
+    if (togglingPollId) return;
+    setTogglingPollId(pollId);
     try {
       const res = await fetch(`${API_URL}/${pollId}/toggle-close`, {
         method: "PATCH",
@@ -259,6 +287,8 @@ export default function PollsScreen() {
       }
     } catch (err: any) {
       Alert.alert("Error", err.message);
+    } finally {
+      setTogglingPollId(null);
     }
   };
 
@@ -294,10 +324,147 @@ export default function PollsScreen() {
     );
   };
 
+  const openCount = useMemo(
+    () => polls.filter((p) => !p.isClosed).length,
+    [polls],
+  );
+
+  const filteredPolls = useMemo(() => {
+    return polls.filter((p) => {
+      if (filter === "OPEN") return !p.isClosed;
+      if (filter === "CLOSED") return p.isClosed;
+      if (filter === "MY_VOTES" && residentPlotNo) {
+        return (p.options || []).some((opt) =>
+          opt.votes?.includes(residentPlotNo),
+        );
+      }
+      return true;
+    });
+  }, [polls, filter, residentPlotNo]);
+
+  if (loading && polls.length === 0) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={styles.loadingText}>Loading society polls...</Text>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <SafeAreaView style={sharedStyles.screenContainer}>
+    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+      {/* Top Header Row */}
+      <View style={styles.headerRow}>
+        <View style={styles.titleGroup}>
+          <Text
+            style={styles.header}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+          >
+            Society Polls
+          </Text>
+          <Text style={styles.subHeaderLabel}>
+            One vote per plot • Real-time results
+          </Text>
+        </View>
+
+        {isAdmin && (
+          <TouchableOpacity
+            style={styles.newPollBtn}
+            onPress={() => setCreateModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add" size={17} color="#ffffff" />
+            <Text style={styles.newPollBtnText}>New Poll</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Admin-Only Live Status Summary Strip */}
+      {isAdmin && (
+        <View style={styles.summaryStrip}>
+          <View style={styles.summaryLeft}>
+            <View style={styles.summaryIconBox}>
+              <Ionicons name="stats-chart" size={17} color={colors.primary} />
+            </View>
+            <View>
+              <Text style={styles.summaryLabel}>Active Polls</Text>
+              <Text style={styles.summaryValue}>
+                {openCount} Open{" "}
+                <Text style={styles.summaryMuted}>/ {polls.length} Total</Text>
+              </Text>
+            </View>
+          </View>
+
+          {isResidentLoggedIn && residentPlotNo ? (
+            <View style={styles.voterBadge}>
+              <Ionicons
+                name="shield-checkmark"
+                size={14}
+                color={colors.success}
+              />
+              <Text style={styles.voterBadgeText}>Plot {residentPlotNo}</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.signInChip}
+              onPress={openLoginModal}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="log-in-outline"
+                size={14}
+                color={colors.primary}
+              />
+              <Text style={styles.signInChipText}>Sign In to Vote</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Filter Pills */}
+      <View style={styles.filterContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
+          {(
+            [
+              { key: "ALL", label: "All Polls" },
+              { key: "OPEN", label: `Open (${openCount})` },
+              { key: "CLOSED", label: "Closed" },
+              ...(residentPlotNo
+                ? [{ key: "MY_VOTES" as const, label: "My Votes" }]
+                : []),
+            ] as const
+          ).map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.filterPill, active && styles.filterPillActive]}
+                onPress={() => setFilter(tab.key)}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    active && styles.filterPillTextActive,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Polls Feed */}
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 36 }}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -307,118 +474,95 @@ export default function PollsScreen() {
           />
         }
       >
-        <Text style={styles.header}>Society Polls</Text>
-
-        {isAdmin && (
-          <View style={sharedStyles.card}>
-            <Text style={styles.sectionTitle}>Create New Poll</Text>
-
-            <Text style={styles.label}>Question</Text>
-            <AppInput
-              placeholder="e.g. Install solar lights near Gate 2?"
-              value={question}
-              onChangeText={setQuestion}
+        {filteredPolls.length === 0 ? (
+          <View style={[sharedStyles.card, styles.emptyCard]}>
+            <Ionicons
+              name="bar-chart-outline"
+              size={34}
+              color={colors.muted}
             />
-
-            <Text style={styles.label}>Extra Details (Optional)</Text>
-            <AppInput
-              placeholder="e.g. Estimated cost ₹15,000 from maintenance fund"
-              value={description}
-              onChangeText={setDescription}
-            />
-
-            <Text style={styles.label}>Choices</Text>
-            {options.map((opt, idx) => (
-              <View key={idx} style={styles.optionInputRow}>
-                <View style={{ flex: 1 }}>
-                  <AppInput
-                    placeholder={`Option ${idx + 1}`}
-                    value={opt}
-                    onChangeText={(val) => updateOptionText(idx, val)}
-                  />
-                </View>
-                {options.length > 2 && (
-                  <TouchableOpacity
-                    style={styles.removeOptBtn}
-                    onPress={() => removeOptionField(idx)}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={20}
-                      color={colors.danger}
-                    />
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))}
-
-            {options.length < 5 && (
-              <TouchableOpacity
-                style={styles.addOptBtn}
-                onPress={addOptionField}
-              >
-                <Ionicons
-                  name="add-circle-outline"
-                  size={18}
-                  color={colors.accent}
-                />
-                <Text style={styles.addOptText}>Add Another Option</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              style={sharedStyles.primaryBtn}
-              onPress={handleCreatePoll}
-              disabled={submitting}
-            >
-              <Text style={sharedStyles.primaryBtnText}>
-                {submitting ? "Publishing..." : "Publish Poll"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {polls.length === 0 ? (
-          <View style={sharedStyles.card}>
-            <Text style={styles.emptyText}>No society polls posted yet.</Text>
+            <Text style={styles.emptyTitle}>No polls found</Text>
+            <Text style={styles.emptySub}>
+              {filter !== "ALL"
+                ? "Try switching filter tabs above to view other polls."
+                : "No society polls have been published yet."}
+            </Text>
           </View>
         ) : (
-          polls.map((item) => {
+          filteredPolls.map((item) => {
             const totalVotes = (item.options || []).reduce(
               (sum, opt) => sum + (opt.votes?.length || 0),
               0,
             );
+            const hasVotedOnPoll =
+              Boolean(residentPlotNo) &&
+              (item.options || []).some((opt) =>
+                opt.votes?.includes(residentPlotNo!),
+              );
+            const formattedDate = item.createdAt
+              ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                })
+              : null;
 
             return (
               <View key={item._id} style={sharedStyles.card}>
+                {/* Card Top Meta Row */}
                 <View style={styles.cardHeader}>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      item.isClosed ? styles.badgeClosed : styles.badgeOpen,
-                    ]}
-                  >
-                    <Text
+                  <View style={styles.badgeRow}>
+                    <View
                       style={[
-                        styles.statusText,
-                        item.isClosed
-                          ? styles.statusTextClosed
-                          : styles.statusTextOpen,
+                        styles.statusBadge,
+                        item.isClosed ? styles.badgeClosed : styles.badgeOpen,
                       ]}
                     >
-                      {item.isClosed ? "CLOSED" : "OPEN FOR VOTING"}
+                      <View
+                        style={[
+                          styles.statusDot,
+                          {
+                            backgroundColor: item.isClosed
+                              ? colors.muted
+                              : colors.success,
+                          },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.statusText,
+                          item.isClosed
+                            ? styles.statusTextClosed
+                            : styles.statusTextOpen,
+                        ]}
+                      >
+                        {item.isClosed ? "CLOSED" : "OPEN"}
+                      </Text>
+                    </View>
+
+                    {formattedDate && (
+                      <Text style={styles.dateText}>{formattedDate}</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.voteCountPill}>
+                    <Ionicons
+                      name="people-outline"
+                      size={13}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.totalVotes}>
+                      {totalVotes} {totalVotes === 1 ? "Plot" : "Plots"}
                     </Text>
                   </View>
-                  <Text style={styles.totalVotes}>
-                    {totalVotes} {totalVotes === 1 ? "Plot" : "Plots"} Voted
-                  </Text>
                 </View>
 
+                {/* Question & Description */}
                 <Text style={styles.questionText}>{item.question}</Text>
                 {Boolean(item.description) && (
                   <Text style={styles.descText}>{item.description}</Text>
                 )}
 
+                {/* Voting Options */}
                 <View style={styles.optionsList}>
                   {(item.options || []).map((opt) => {
                     const count = opt.votes?.length || 0;
@@ -429,6 +573,7 @@ export default function PollsScreen() {
                     const isMyVote =
                       Boolean(residentPlotNo) &&
                       opt.votes?.includes(residentPlotNo!);
+                    const isVotingThis = votingOptionId === opt._id;
 
                     return (
                       <TouchableOpacity
@@ -436,10 +581,13 @@ export default function PollsScreen() {
                         style={[
                           styles.optionCard,
                           isMyVote && styles.optionCardSelected,
+                          item.isClosed && !isMyVote && { opacity: 0.85 },
                         ]}
-                        activeOpacity={0.75}
+                        activeOpacity={item.isClosed ? 1 : 0.75}
+                        disabled={Boolean(votingOptionId)}
                         onPress={() => handleVote(item, opt._id)}
                       >
+                        {/* Background Progress Bar */}
                         <View
                           style={[
                             styles.progressFill,
@@ -447,17 +595,31 @@ export default function PollsScreen() {
                             isMyVote && styles.progressFillSelected,
                           ]}
                         />
+
                         <View style={styles.optionContent}>
                           <View style={styles.optionLeft}>
-                            <Ionicons
-                              name={
-                                isMyVote
-                                  ? "checkmark-circle"
-                                  : "radio-button-off"
-                              }
-                              size={22}
-                              color={isMyVote ? colors.success : colors.muted}
-                            />
+                            {isVotingThis ? (
+                              <ActivityIndicator
+                                size="small"
+                                color={colors.success}
+                              />
+                            ) : (
+                              <Ionicons
+                                name={
+                                  isMyVote
+                                    ? "checkmark-circle"
+                                    : "radio-button-off"
+                                }
+                                size={22}
+                                color={
+                                  isMyVote
+                                    ? colors.success
+                                    : item.isClosed
+                                      ? colors.muted
+                                      : colors.primary
+                                }
+                              />
+                            )}
                             <View style={{ flex: 1 }}>
                               <Text
                                 style={[
@@ -475,23 +637,57 @@ export default function PollsScreen() {
                             </View>
                           </View>
 
-                          <Text style={styles.voteStat}>
-                            {count} ({pct}%)
-                          </Text>
+                          <View style={styles.statGroup}>
+                            <Text
+                              style={[
+                                styles.pctText,
+                                isMyVote && { color: colors.success },
+                              ]}
+                            >
+                              {pct}%
+                            </Text>
+                            <Text style={styles.voteCountSub}>
+                              {count} {count === 1 ? "vote" : "votes"}
+                            </Text>
+                          </View>
                         </View>
                       </TouchableOpacity>
                     );
                   })}
                 </View>
 
+                {/* Helper Hint for Residents */}
+                {!item.isClosed && (
+                  <Text style={styles.tapHint}>
+                    {hasVotedOnPoll
+                      ? "Tap another option anytime to change your plot's vote"
+                      : "Tap an option above to cast your plot's vote"}
+                  </Text>
+                )}
+
+                {/* Committee Admin Footer */}
                 {isAdmin && (
                   <View style={styles.adminActionRow}>
                     <TouchableOpacity
                       style={styles.adminCloseBtn}
+                      disabled={togglingPollId === item._id}
                       onPress={() => handleToggleClose(item._id)}
                     >
+                      <Ionicons
+                        name={
+                          item.isClosed
+                            ? "lock-open-outline"
+                            : "lock-closed-outline"
+                        }
+                        size={14}
+                        color={colors.textSecondary}
+                      />
                       <Text style={styles.adminCloseText}>
-                        {item.isClosed ? "Reopen Poll" : "Close Voting"}
+                        {togglingPollId === item._id
+                          ? "Updating..."
+                          : item.isClosed
+                            ? "Reopen Poll"
+                            : "Close Voting"}
                       </Text>
                     </TouchableOpacity>
 
@@ -501,7 +697,7 @@ export default function PollsScreen() {
                     >
                       <Ionicons
                         name="trash-outline"
-                        size={15}
+                        size={14}
                         color={colors.danger}
                       />
                       <Text style={styles.adminDeleteText}>Delete</Text>
@@ -513,100 +709,395 @@ export default function PollsScreen() {
           })
         )}
       </ScrollView>
+
+      {/* Admin Create Poll Modal */}
+      <Modal
+        visible={createModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCreateModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalBox}>
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalIconWrap}>
+                  <Ionicons
+                    name="stats-chart"
+                    size={18}
+                    color={colors.primary}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>Create Society Poll</Text>
+                  <Text style={styles.modalSubtitle}>
+                    Krishna Wing • 1 Vote Per Plot
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={closeCreateModal}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
+              <Text style={styles.sectionHeading}>POLL QUESTION</Text>
+
+              <Text style={styles.label}>Question *</Text>
+              <AppInput
+                placeholder="e.g. Install solar lights near Gate 2?"
+                value={question}
+                onChangeText={setQuestion}
+              />
+
+              <Text style={styles.label}>Extra Details (Optional)</Text>
+              <AppInput
+                placeholder="e.g. Estimated cost ₹15,000 from maintenance fund"
+                value={description}
+                onChangeText={setDescription}
+                multiline
+              />
+
+              <View style={styles.choicesHeaderRow}>
+                <Text style={styles.sectionHeading}>CHOICES (2–5)</Text>
+                <View style={styles.presetRow}>
+                  <TouchableOpacity
+                    style={styles.presetChip}
+                    onPress={() => setOptions(["Yes", "No"])}
+                  >
+                    <Text style={styles.presetChipText}>Yes / No</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.presetChip}
+                    onPress={() => setOptions(["Agree", "Disagree", "Neutral"])}
+                  >
+                    <Text style={styles.presetChipText}>Agree / Disagree</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {options.map((opt, idx) => (
+                <View key={idx} style={styles.optionInputRow}>
+                  <View style={{ flex: 1 }}>
+                    <AppInput
+                      placeholder={`Option ${idx + 1}`}
+                      value={opt}
+                      onChangeText={(val) => updateOptionText(idx, val)}
+                    />
+                  </View>
+                  {options.length > 2 && (
+                    <TouchableOpacity
+                      style={styles.removeOptBtn}
+                      onPress={() => removeOptionField(idx)}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={19}
+                        color={colors.danger}
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+
+              {options.length < 5 && (
+                <TouchableOpacity
+                  style={styles.addOptBtn}
+                  onPress={addOptionField}
+                >
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={18}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.addOptText}>Add Another Option</Text>
+                </TouchableOpacity>
+              )}
+            </ScrollView>
+
+            {/* Modal Footer */}
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={closeCreateModal}
+                disabled={submitting}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
+                onPress={handleCreatePoll}
+                disabled={submitting}
+                activeOpacity={0.85}
+              >
+                {submitting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="paper-plane-outline"
+                      size={16}
+                      color="#ffffff"
+                    />
+                    <Text style={styles.submitBtnText}>Publish Poll</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    header: {
-      fontSize: 22,
-      fontWeight: "700",
-      marginVertical: spacing.md,
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: spacing.xl,
+    },
+    loadingText: {
+      marginTop: spacing.md,
+      fontSize: 15,
+      fontWeight: "600",
       color: colors.text,
     },
-    sectionTitle: {
-      fontSize: 17,
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 14,
+      marginTop: spacing.md,
+      marginBottom: spacing.md,
+    },
+    titleGroup: {
+      flex: 1,
+      flexShrink: 1,
+    },
+    header: {
+      fontSize: 20,
       fontWeight: "700",
       color: colors.text,
+    },
+    subHeaderLabel: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 2,
+    },
+    newPollBtn: {
+      flexShrink: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
+      borderRadius: radius.md,
+    },
+    newPollBtnText: {
+      color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    summaryStrip: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
       marginBottom: spacing.sm,
     },
-    label: {
+    summaryLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    summaryIconBox: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.md,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    summaryLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    summaryValue: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    summaryMuted: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    voterBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.successLight,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radius.full,
+    },
+    voterBadgeText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.success,
+    },
+    signInChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.full,
+    },
+    signInChipText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    filterContainer: {
+      marginBottom: spacing.md,
+    },
+    filterScroll: {
+      flexDirection: "row",
+      gap: spacing.sm,
+    },
+    filterPill: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      borderRadius: radius.full,
+    },
+    filterPillActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    filterPillText: {
       fontSize: 13,
       fontWeight: "600",
       color: colors.textSecondary,
-      marginBottom: spacing.xs,
     },
-    optionInputRow: {
-      flexDirection: "row",
+    filterPillTextActive: {
+      color: "#ffffff",
+    },
+    emptyCard: {
       alignItems: "center",
-      gap: 8,
+      paddingVertical: spacing.xl,
     },
-    removeOptBtn: {
-      padding: 8,
-      marginBottom: 10,
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: spacing.sm,
     },
-    addOptBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      paddingVertical: 6,
-      marginBottom: spacing.md,
-    },
-    addOptText: {
-      color: colors.accent,
-      fontWeight: "600",
-      fontSize: 14,
-    },
-    emptyText: {
-      fontSize: 15,
+    emptySub: {
+      fontSize: 13,
       color: colors.muted,
+      marginTop: 4,
       textAlign: "center",
-      paddingVertical: 12,
     },
     cardHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: spacing.xs,
+      marginBottom: 8,
+    },
+    badgeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
     },
     statusBadge: {
-      paddingHorizontal: spacing.sm,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: radius.sm,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
     },
     badgeOpen: {
       backgroundColor: colors.successLight,
     },
     badgeClosed: {
-      backgroundColor: colors.border,
+      backgroundColor: colors.inputBg,
     },
     statusText: {
       fontSize: 11,
-      fontWeight: "700",
+      fontWeight: "800",
     },
     statusTextOpen: {
       color: colors.success,
     },
     statusTextClosed: {
-      color: colors.textSecondary,
-    },
-    totalVotes: {
-      fontSize: 13,
-      fontWeight: "600",
       color: colors.muted,
     },
+    dateText: {
+      fontSize: 12,
+      color: colors.muted,
+      fontWeight: "500",
+    },
+    voteCountPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+    },
+    totalVotes: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primary,
+    },
     questionText: {
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: "700",
       color: colors.text,
-      marginTop: 4,
+      lineHeight: 23,
     },
     descText: {
-      fontSize: 14,
+      fontSize: 13,
       color: colors.textSecondary,
       marginTop: 4,
-      lineHeight: 20,
+      lineHeight: 19,
     },
     optionsList: {
       marginTop: spacing.md,
@@ -637,8 +1128,8 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingVertical: 13,
-      paddingHorizontal: 14,
+      paddingVertical: 12,
+      paddingHorizontal: 13,
       gap: 10,
     },
     optionLeft: {
@@ -648,7 +1139,7 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
     },
     optionLabel: {
-      fontSize: 16,
+      fontSize: 15,
       fontWeight: "600",
       color: colors.text,
     },
@@ -657,48 +1148,230 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
     },
     myPlotTag: {
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: "700",
       color: colors.success,
       marginTop: 2,
     },
-    voteStat: {
-      fontSize: 14,
-      fontWeight: "700",
-      color: colors.textSecondary,
+    statGroup: {
+      alignItems: "flex-end",
+    },
+    pctText: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    voteCountSub: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    tapHint: {
+      fontSize: 11,
+      color: colors.muted,
+      marginTop: 10,
+      textAlign: "center",
     },
     adminActionRow: {
       flexDirection: "row",
-      justifyContent: "flex-end",
       alignItems: "center",
-      gap: 10,
+      gap: 8,
       marginTop: spacing.md,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
     },
     adminCloseBtn: {
-      paddingVertical: 7,
-      paddingHorizontal: 12,
-      borderRadius: radius.sm,
-      backgroundColor: colors.background,
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 5,
+      paddingVertical: 8,
+      borderRadius: radius.md,
+      backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
     },
     adminCloseText: {
-      fontSize: 13,
-      fontWeight: "600",
+      fontSize: 12,
+      fontWeight: "700",
       color: colors.textSecondary,
     },
     adminDeleteBtn: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
       gap: 4,
-      paddingVertical: 7,
-      paddingHorizontal: 12,
-      borderRadius: radius.sm,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: radius.md,
       backgroundColor: colors.dangerLight,
     },
     adminDeleteText: {
-      fontSize: 13,
-      fontWeight: "600",
+      fontSize: 12,
+      fontWeight: "700",
       color: colors.danger,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(15, 23, 42, 0.6)",
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 18,
+    },
+    modalBox: {
+      width: "100%",
+      maxWidth: 430,
+      maxHeight: "88%",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      overflow: "hidden",
+      elevation: 10,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.2,
+      shadowRadius: 14,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 18,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalHeaderLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    modalIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    modalSubtitle: {
+      fontSize: 12,
+      color: colors.muted,
+      marginTop: 1,
+    },
+    modalCloseBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.full,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalBody: {
+      padding: 18,
+      paddingBottom: 8,
+    },
+    sectionHeading: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      color: colors.primary,
+      marginBottom: 8,
+      marginTop: 4,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: 5,
+    },
+    choicesHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 6,
+      marginBottom: 8,
+    },
+    presetRow: {
+      flexDirection: "row",
+      gap: 6,
+    },
+    presetChip: {
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+    },
+    presetChipText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    optionInputRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    removeOptBtn: {
+      padding: 8,
+      marginBottom: 10,
+    },
+    addOptBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingVertical: 6,
+      marginBottom: spacing.sm,
+    },
+    addOptText: {
+      color: colors.primary,
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    modalFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    cancelBtn: {
+      flex: 1,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cancelText: {
+      color: colors.textSecondary,
+      fontWeight: "600",
+      fontSize: 14,
+    },
+    submitBtn: {
+      flex: 1.6,
+      flexDirection: "row",
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    submitBtnText: {
+      color: "#ffffff",
+      fontWeight: "700",
+      fontSize: 14,
     },
   });
