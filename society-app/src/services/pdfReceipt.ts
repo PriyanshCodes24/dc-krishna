@@ -1,26 +1,31 @@
-import { Alert, Platform } from 'react-native';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
+import { Alert, Platform } from "react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
+import Constants from "expo-constants";
 
 export interface ReceiptData {
   receiptNo: string;
   plotNo: string;
   payerName: string;
-  category: 'Maintenance' | 'Donation';
+  category: "Maintenance" | "Donation";
   purpose: string;
   amount: number;
   paymentMode: string;
   transactionRef?: string;
+  generatedBy?: string;
   createdAt?: string;
 }
 
 const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
-  const dateStr = new Date(receipt.createdAt || Date.now()).toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  const dateStr = new Date(receipt.createdAt || Date.now()).toLocaleDateString(
+    "en-IN",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }
+  );
 
   const html = `
     <html>
@@ -57,87 +62,155 @@ const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
               </tr>
               <tr>
                 <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b;">Purpose</td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right; font-weight: 600; color: #0f172a;">${receipt.purpose}</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right; color: #0f172a;">${receipt.purpose}</td>
               </tr>
               <tr>
-                <td style="padding: 12px 0; color: #64748b;">Payment Mode</td>
-                <td style="padding: 12px 0; text-align: right; font-weight: 600; color: #0f172a;">
-                  ${receipt.paymentMode} ${receipt.transactionRef ? `<span style="color: #64748b; font-weight: 400;">(${receipt.transactionRef})</span>` : ''}
-                </td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b;">Payment Mode</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right; color: #0f172a;">${receipt.paymentMode}</td>
               </tr>
+              ${
+                receipt.transactionRef
+                  ? `<tr>
+                      <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b;">Transaction Ref</td>
+                      <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right; color: #0f172a;">${receipt.transactionRef}</td>
+                    </tr>`
+                  : ""
+              }
+              ${
+                receipt.generatedBy
+                  ? `<tr>
+                      <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b;">Collected By</td>
+                      <td style="padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right; color: #0f172a;">${receipt.generatedBy}</td>
+                    </tr>`
+                  : ""
+              }
             </table>
 
-            <!-- Total Paid Highlight Box -->
-            <div style="margin-top: 24px; background-color: #eff6ff; border: 1.5px solid #bfdbfe; border-radius: 10px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;">
-              <span style="background-color: #dcfce7; color: #166534; border: 1px solid #86efac; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.8px;">
+            <!-- Highlighted Amount & Status Box -->
+            <div style="margin-top: 22px; background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: #15803d; font-weight: 700;">Total Amount Paid</div>
+                <div style="font-size: 24px; font-weight: 800; color: #166534; margin-top: 2px;">&#8377;${receipt.amount.toLocaleString("en-IN")}</div>
+              </div>
+              <div style="background-color: #16a34a; color: #ffffff; font-size: 12px; font-weight: 800; padding: 6px 14px; border-radius: 999px; letter-spacing: 1px;">
                 PAID
-              </span>
-              <span style="font-size: 20px; font-weight: 800; color: #1e3a8a;">
-                Total Paid: ₹${receipt.amount.toLocaleString('en-IN')}
-              </span>
+              </div>
             </div>
           </div>
 
           <!-- Footer -->
-          <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; text-align: center;">
+          <div style="background-color: #f8fafc; padding: 16px 28px; border-top: 1px solid #e2e8f0; text-align: center;">
             <p style="margin: 0; font-size: 11px; color: #64748b;">
-              Computer-generated society receipt. No physical signature required.
+              This is a digitally generated receipt from <strong>Krishna Vibhag — Dharti City</strong> and does not require a physical signature.
             </p>
           </div>
-
         </div>
       </body>
     </html>
   `;
 
   const { base64 } = await Print.printToFileAsync({ html, base64: true });
-  if (!base64) throw new Error('Failed to generate PDF data');
+  if (!base64) {
+    throw new Error("Failed to generate PDF data.");
+  }
   return base64;
 };
 
 export const generateAndShareReceipt = async (receipt: ReceiptData) => {
   const base64 = await buildReceiptBase64(receipt);
-  const targetUri = `${FileSystem.cacheDirectory}${receipt.receiptNo}.pdf`;
-  await FileSystem.writeAsStringAsync(targetUri, base64, {
+  const safeReceiptNo = receipt.receiptNo.replace(/[^a-zA-Z0-9-_]/g, "_");
+  const fileUri = `${FileSystem.cacheDirectory}${safeReceiptNo}_${receipt.plotNo}.pdf`;
+
+  await FileSystem.writeAsStringAsync(fileUri, base64, {
     encoding: FileSystem.EncodingType.Base64,
   });
 
-  await Sharing.shareAsync(targetUri, {
-    UTI: '.pdf',
-    mimeType: 'application/pdf',
-    dialogTitle: `Share ${receipt.receiptNo}`,
-  });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(fileUri, {
+      mimeType: "application/pdf",
+      dialogTitle: `Receipt ${receipt.receiptNo}`,
+      UTI: "com.adobe.pdf",
+    });
+  } else {
+    Alert.alert("Saved", `Receipt generated at: ${fileUri}`);
+  }
 };
 
 export const downloadReceiptPdf = async (receipt: ReceiptData) => {
   const base64 = await buildReceiptBase64(receipt);
-  const fileName = `${receipt.receiptNo}.pdf`;
+  const safeReceiptNo = receipt.receiptNo.replace(/[^a-zA-Z0-9-_]/g, "_");
+  const fileName = `${safeReceiptNo}_${receipt.plotNo}.pdf`;
+  const tempFileUri = `${FileSystem.cacheDirectory}${fileName}`;
 
-  if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+  await FileSystem.writeAsStringAsync(tempFileUri, base64, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+
+  const isExpoGo = Constants.appOwnership === "expo";
+
+  if (Platform.OS === "android" && !isExpoGo) {
+    try {
+      // Lazy require so Expo Go never crashes on missing native module
+      const ReactNativeBlobUtil = require("react-native-blob-util").default;
+      const cleanPath = tempFileUri.replace(/^file:\/\//, "");
+
+      await ReactNativeBlobUtil.MediaCollection.copyToMediaStore(
+        {
+          name: fileName,
+          parentFolder: "",
+          mimeType: "application/pdf",
+        },
+        "Download",
+        cleanPath
+      );
+
+      await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
+
+      Alert.alert(
+        "Downloaded",
+        `${fileName} has been saved directly to your Downloads folder.`
+      );
+      return;
+    } catch (err) {
+      console.warn("MediaStore direct save failed, falling back to SAF:", err);
+    }
+  }
+
+  // Fallback for Expo Go or older Android setups
+  if (Platform.OS === "android") {
     const permissions =
       await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-    if (!permissions.granted) return;
 
-    const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+    if (!permissions.granted) {
+      await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
+      return;
+    }
+
+    const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
       permissions.directoryUri,
       fileName,
-      'application/pdf'
+      "application/pdf"
     );
-    await FileSystem.writeAsStringAsync(fileUri, base64, {
+
+    await FileSystem.writeAsStringAsync(destUri, base64, {
       encoding: FileSystem.EncodingType.Base64,
     });
-    Alert.alert('Downloaded', `${fileName} has been saved to your selected folder.`);
+
+    await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
+
+    Alert.alert(
+      "Receipt Downloaded",
+      `${fileName} has been saved to your selected folder.`
+    );
     return;
   }
 
-  // Fallback for iOS
-  const targetUri = `${FileSystem.documentDirectory}${fileName}`;
-  await FileSystem.writeAsStringAsync(targetUri, base64, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-  await Sharing.shareAsync(targetUri, {
-    UTI: '.pdf',
-    mimeType: 'application/pdf',
-    dialogTitle: `Save ${fileName}`,
-  });
+  // iOS fallback via share/save-to-files sheet
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(tempFileUri, {
+      mimeType: "application/pdf",
+      dialogTitle: `Save ${fileName}`,
+      UTI: "com.adobe.pdf",
+    });
+  }
 };
