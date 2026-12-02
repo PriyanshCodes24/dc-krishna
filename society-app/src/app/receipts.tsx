@@ -59,7 +59,13 @@ interface Receipt extends ReceiptData {
 type ReceiptFilter = "ALL" | "MY_PLOT" | "UPI" | "OTHER_MODE";
 
 export default function ReceiptsScreen() {
-  const { isAdmin, adminPin, residentPlotNo } = useAuth();
+  const {
+    isAdmin,
+    adminPin,
+    isResidentLoggedIn,
+    residentPlotNo,
+    openLoginModal,
+  } = useAuth();
   const { colors, sharedStyles } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -85,6 +91,8 @@ export default function ReceiptsScreen() {
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
   const [transactionRef, setTransactionRef] = useState("");
 
+  const canAccess = isAdmin || (isResidentLoggedIn && Boolean(residentPlotNo));
+
   const isCustomPurpose = selectedPurpose === "Other (Custom)...";
   const finalPurpose = isCustomPurpose
     ? customPurpose.trim()
@@ -106,27 +114,37 @@ export default function ReceiptsScreen() {
     resetForm();
   };
 
-  const fetchReceipts = useCallback(async (isPullRefresh = false) => {
-    if (isPullRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const fetchReceipts = useCallback(
+    async (isPullRefresh = false) => {
+      if (!canAccess) {
+        setReceipts([]);
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
 
-    try {
-      const res = await fetch(`${API_URL}?t=${Date.now()}`);
-      const rawText = await res.text();
-      if (!res.ok) return;
+      if (isPullRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-      const data: Receipt[] = JSON.parse(rawText);
-      setReceipts(data);
-    } catch (err) {
-      console.error("Error fetching receipts:", err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      try {
+        const res = await fetch(`${API_URL}?t=${Date.now()}`);
+        const rawText = await res.text();
+        if (!res.ok) return;
+
+        const data: Receipt[] = JSON.parse(rawText);
+        setReceipts(data);
+      } catch (err) {
+        console.error("Error fetching receipts:", err);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [canAccess],
+  );
 
   useEffect(() => {
     fetchReceipts();
@@ -227,24 +245,40 @@ export default function ReceiptsScreen() {
 
   const filteredReceipts = useMemo(() => {
     const q = search.trim().toLowerCase();
+
     return receipts.filter((r) => {
+      // Non-admin residents can ONLY see receipts for their own plot
+      if (!isAdmin) {
+        if (
+          !residentPlotNo ||
+          r.plotNo.toUpperCase() !== residentPlotNo.toUpperCase()
+        ) {
+          return false;
+        }
+      }
+
       const matchesSearch =
         !q ||
         r.plotNo.toLowerCase().includes(q) ||
         r.payerName.toLowerCase().includes(q) ||
         (r.receiptNo || "").toLowerCase().includes(q) ||
-        r.purpose.toLowerCase().includes(q);
+        r.purpose.toLowerCase().includes(q) ||
+        r.paymentMode.toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
 
-      if (filter === "MY_PLOT" && residentPlotNo) {
-        return r.plotNo.toUpperCase() === residentPlotNo.toUpperCase();
+      // Mode & plot filters apply to Admin only
+      if (isAdmin) {
+        if (filter === "MY_PLOT" && residentPlotNo) {
+          return r.plotNo.toUpperCase() === residentPlotNo.toUpperCase();
+        }
+        if (filter === "UPI") return r.paymentMode === "UPI";
+        if (filter === "OTHER_MODE") return r.paymentMode !== "UPI";
       }
-      if (filter === "UPI") return r.paymentMode === "UPI";
-      if (filter === "OTHER_MODE") return r.paymentMode !== "UPI";
+
       return true;
     });
-  }, [receipts, search, filter, residentPlotNo]);
+  }, [receipts, search, filter, residentPlotNo, isAdmin]);
 
   const totalCollected = useMemo(
     () =>
@@ -252,7 +286,7 @@ export default function ReceiptsScreen() {
     [filteredReceipts],
   );
 
-  if (loading && receipts.length === 0) {
+  if (loading && receipts.length === 0 && canAccess) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
@@ -263,7 +297,7 @@ export default function ReceiptsScreen() {
 
   return (
     <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
-      {/* Top Header Row — Spacious & Balanced */}
+      {/* Top Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
           <Text
@@ -274,7 +308,13 @@ export default function ReceiptsScreen() {
           >
             Maintenance Receipts
           </Text>
-          <Text style={styles.subHeaderLabel}>Society Payment Ledger</Text>
+          <Text style={styles.subHeaderLabel}>
+            {isAdmin
+              ? "Society Payment Ledger"
+              : residentPlotNo
+                ? `Plot ${residentPlotNo} • Your Payment Receipts`
+                : "Krishna Vibhag Payment Ledger"}
+          </Text>
         </View>
 
         {isAdmin && (
@@ -289,246 +329,303 @@ export default function ReceiptsScreen() {
         )}
       </View>
 
-      {/* Admin-Only Financial Summary Strip */}
-      {isAdmin && (
-        <View style={styles.summaryStrip}>
-          <View style={styles.summaryLeft}>
-            <View style={styles.summaryIconBox}>
-              <Ionicons name="wallet-outline" size={18} color={colors.success} />
-            </View>
-            <View>
-              <Text style={styles.summaryLabel}>
-                {filter === "MY_PLOT" && residentPlotNo
-                  ? `Plot ${residentPlotNo} Paid`
-                  : "Total Recorded"}
-              </Text>
-              <Text style={styles.summaryValue}>
-                ₹{totalCollected.toLocaleString("en-IN")}
-              </Text>
-            </View>
+      {/* Sign-in Gate if neither signed in as resident nor admin */}
+      {!canAccess ? (
+        <View style={[sharedStyles.card, styles.signInCard]}>
+          <View style={styles.lockCircle}>
+            <Ionicons
+              name="receipt-outline"
+              size={30}
+              color={colors.primary}
+            />
           </View>
-
-          <View style={styles.summaryRight}>
-            <Text style={styles.summaryCountLabel}>Receipts</Text>
-            <Text style={styles.summaryCountValue}>
-              {filteredReceipts.length}
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {/* Search Box with Clear Icon */}
-      <View style={styles.searchWrapper}>
-        <Ionicons
-          name="search-outline"
-          size={18}
-          color={colors.muted}
-          style={styles.searchIcon}
-        />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search plot, payer, receipt no, or purpose..."
-          placeholderTextColor={colors.muted}
-          value={search}
-          onChangeText={setSearch}
-          autoCorrect={false}
-        />
-        {search.length > 0 && (
+          <Text style={styles.signInTitle}>View Your Plot Receipts</Text>
+          <Text style={styles.helperText}>
+            Sign in with your Krishna Vibhag Plot No to view and download your
+            official maintenance receipts.
+          </Text>
           <TouchableOpacity
-            onPress={() => setSearch("")}
-            style={styles.clearBtn}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={[
+              sharedStyles.primaryBtn,
+              { width: "100%", marginTop: spacing.md },
+            ]}
+            onPress={openLoginModal}
+            activeOpacity={0.85}
           >
-            <Ionicons name="close-circle" size={18} color={colors.muted} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Filter Pills */}
-      <View style={styles.filterContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-        >
-          {(
-            [
-              { key: "ALL", label: "All Receipts" },
-              ...(residentPlotNo
-                ? [
-                    {
-                      key: "MY_PLOT" as const,
-                      label: `My Plot (${residentPlotNo})`,
-                    },
-                  ]
-                : []),
-              { key: "UPI", label: "UPI" },
-              { key: "OTHER_MODE", label: "Cash / Cheque / Bank" },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                style={[styles.filterPill, active && styles.filterPillActive]}
-                onPress={() => setFilter(tab.key)}
-              >
-                <Text
-                  style={[
-                    styles.filterPillText,
-                    active && styles.filterPillTextActive,
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Receipts Feed */}
-      <FlatList
-        data={filteredReceipts}
-        keyExtractor={(item: Receipt) => item._id}
-        contentContainerStyle={{ paddingBottom: 32 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => fetchReceipts(true)}
-            colors={[colors.accent]}
-            tintColor={colors.accent}
-          />
-        }
-        ListEmptyComponent={
-          <View style={[sharedStyles.card, styles.emptyCard]}>
-            <Ionicons name="receipt-outline" size={34} color={colors.muted} />
-            <Text style={styles.emptyTitle}>No receipts found</Text>
-            <Text style={styles.emptySub}>
-              {search.trim() || filter !== "ALL"
-                ? "Try clearing your search or switching filter tabs above."
-                : "No maintenance receipts have been issued yet."}
+            <Text style={sharedStyles.primaryBtnText}>
+              Sign In with Plot No
             </Text>
-          </View>
-        }
-        renderItem={({ item }: { item: Receipt }) => {
-          const isBusy = busyReceiptId === item._id;
-          const formattedDate = item.createdAt
-            ? new Date(item.createdAt).toLocaleDateString("en-IN", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-              })
-            : null;
-
-          return (
-            <View style={sharedStyles.card}>
-              {/* Top Row: Plot Pill + Receipt No & Amount */}
-              <View style={styles.cardTopRow}>
-                <View style={styles.rcpBadgeGroup}>
-                  <View style={styles.plotPill}>
-                    <Text style={styles.plotPillText}>Plot {item.plotNo}</Text>
-                  </View>
-                  <Text style={styles.rcpNo}>{item.receiptNo}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <>
+          {/* Admin-Only Financial Summary Strip */}
+          {isAdmin && (
+            <View style={styles.summaryStrip}>
+              <View style={styles.summaryLeft}>
+                <View style={styles.summaryIconBox}>
+                  <Ionicons
+                    name="wallet-outline"
+                    size={18}
+                    color={colors.success}
+                  />
                 </View>
-
-                <View style={styles.amountPill}>
-                  <Text style={styles.amountText}>
-                    ₹{item.amount.toLocaleString("en-IN")}
+                <View>
+                  <Text style={styles.summaryLabel}>
+                    {filter === "MY_PLOT" && residentPlotNo
+                      ? `Plot ${residentPlotNo} Paid`
+                      : "Total Recorded"}
+                  </Text>
+                  <Text style={styles.summaryValue}>
+                    ₹{totalCollected.toLocaleString("en-IN")}
                   </Text>
                 </View>
               </View>
 
-              {/* Payer Name & Purpose */}
-              <Text style={styles.payer}>{item.payerName}</Text>
-
-              <View style={styles.purposeRow}>
-                <Ionicons
-                  name="pricetag-outline"
-                  size={13}
-                  color={colors.textSecondary}
-                />
-                <Text style={styles.purposeText}>{item.purpose}</Text>
-              </View>
-
-              {/* Payment Meta Strip */}
-              <View style={styles.metaStrip}>
-                <View style={styles.metaItem}>
-                  <Ionicons
-                    name={
-                      item.paymentMode === "UPI"
-                        ? "phone-portrait-outline"
-                        : item.paymentMode === "Cash"
-                          ? "cash-outline"
-                          : "card-outline"
-                    }
-                    size={13}
-                    color={colors.muted}
-                  />
-                  <Text style={styles.metaText}>{item.paymentMode}</Text>
-                </View>
-
-                {formattedDate && (
-                  <View style={styles.metaItem}>
-                    <Ionicons
-                      name="calendar-outline"
-                      size={13}
-                      color={colors.muted}
-                    />
-                    <Text style={styles.metaText}>{formattedDate}</Text>
-                  </View>
-                )}
-
-                {item.transactionRef ? (
-                  <View style={styles.refChip}>
-                    <Text numberOfLines={1} style={styles.refChipText}>
-                      Ref: {item.transactionRef}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              {/* Action Buttons */}
-              <View style={styles.cardActions}>
-                <TouchableOpacity
-                  style={styles.downloadBtn}
-                  activeOpacity={0.85}
-                  disabled={isBusy}
-                  onPress={() => handleDownload(item)}
-                >
-                  {isBusy ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="download-outline"
-                        size={16}
-                        color="#ffffff"
-                      />
-                      <Text style={styles.downloadText}>Download PDF</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.shareBtn}
-                  activeOpacity={0.85}
-                  disabled={isBusy}
-                  onPress={() => handleShare(item)}
-                >
-                  <Ionicons
-                    name="share-social-outline"
-                    size={16}
-                    color={colors.primary}
-                  />
-                  <Text style={styles.shareText}>Share</Text>
-                </TouchableOpacity>
+              <View style={styles.summaryRight}>
+                <Text style={styles.summaryCountLabel}>Receipts</Text>
+                <Text style={styles.summaryCountValue}>
+                  {filteredReceipts.length}
+                </Text>
               </View>
             </View>
-          );
-        }}
-      />
+          )}
+
+          {/* Search Box with Clear Icon */}
+          <View style={styles.searchWrapper}>
+            <Ionicons
+              name="search-outline"
+              size={18}
+              color={colors.muted}
+              style={styles.searchIcon}
+            />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={
+                isAdmin
+                  ? "Search plot, payer, receipt no, or purpose..."
+                  : "Search receipt no, purpose, or payment mode..."
+              }
+              placeholderTextColor={colors.muted}
+              value={search}
+              onChangeText={setSearch}
+              autoCorrect={false}
+            />
+            {search.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearch("")}
+                style={styles.clearBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={colors.muted}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Admin-Only Filter Pills */}
+          {isAdmin && (
+            <View style={styles.filterContainer}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterScroll}
+              >
+                {(
+                  [
+                    { key: "ALL", label: "All Receipts" },
+                    ...(residentPlotNo
+                      ? [
+                          {
+                            key: "MY_PLOT" as const,
+                            label: `My Plot (${residentPlotNo})`,
+                          },
+                        ]
+                      : []),
+                    { key: "UPI", label: "UPI" },
+                    { key: "OTHER_MODE", label: "Cash / Cheque / Bank" },
+                  ] as const
+                ).map((tab) => {
+                  const active = filter === tab.key;
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      style={[
+                        styles.filterPill,
+                        active && styles.filterPillActive,
+                      ]}
+                      onPress={() => setFilter(tab.key)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterPillText,
+                          active && styles.filterPillTextActive,
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* Receipts Feed */}
+          <FlatList
+            data={filteredReceipts}
+            keyExtractor={(item: Receipt) => item._id}
+            contentContainerStyle={{ paddingBottom: 32 }}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => fetchReceipts(true)}
+                colors={[colors.accent]}
+                tintColor={colors.accent}
+              />
+            }
+            ListEmptyComponent={
+              <View style={[sharedStyles.card, styles.emptyCard]}>
+                <Ionicons
+                  name="receipt-outline"
+                  size={34}
+                  color={colors.muted}
+                />
+                <Text style={styles.emptyTitle}>No receipts found</Text>
+                <Text style={styles.emptySub}>
+                  {search.trim() || (isAdmin && filter !== "ALL")
+                    ? "Try clearing your search or switching filter tabs above."
+                    : isAdmin
+                      ? "No maintenance receipts have been issued yet."
+                      : `No receipts found for Plot ${residentPlotNo} yet.`}
+                </Text>
+              </View>
+            }
+            renderItem={({ item }: { item: Receipt }) => {
+              const isBusy = busyReceiptId === item._id;
+              const formattedDate = item.createdAt
+                ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  })
+                : null;
+
+              return (
+                <View style={sharedStyles.card}>
+                  {/* Top Row: Plot Pill + Receipt No & Amount */}
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.rcpBadgeGroup}>
+                      <View style={styles.plotPill}>
+                        <Text style={styles.plotPillText}>
+                          Plot {item.plotNo}
+                        </Text>
+                      </View>
+                      <Text style={styles.rcpNo}>{item.receiptNo}</Text>
+                    </View>
+
+                    <View style={styles.amountPill}>
+                      <Text style={styles.amountText}>
+                        ₹{item.amount.toLocaleString("en-IN")}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Payer Name & Purpose */}
+                  <Text style={styles.payer}>{item.payerName}</Text>
+
+                  <View style={styles.purposeRow}>
+                    <Ionicons
+                      name="pricetag-outline"
+                      size={13}
+                      color={colors.textSecondary}
+                    />
+                    <Text style={styles.purposeText}>{item.purpose}</Text>
+                  </View>
+
+                  {/* Payment Meta Strip */}
+                  <View style={styles.metaStrip}>
+                    <View style={styles.metaItem}>
+                      <Ionicons
+                        name={
+                          item.paymentMode === "UPI"
+                            ? "phone-portrait-outline"
+                            : item.paymentMode === "Cash"
+                              ? "cash-outline"
+                              : "card-outline"
+                        }
+                        size={13}
+                        color={colors.muted}
+                      />
+                      <Text style={styles.metaText}>{item.paymentMode}</Text>
+                    </View>
+
+                    {formattedDate && (
+                      <View style={styles.metaItem}>
+                        <Ionicons
+                          name="calendar-outline"
+                          size={13}
+                          color={colors.muted}
+                        />
+                        <Text style={styles.metaText}>{formattedDate}</Text>
+                      </View>
+                    )}
+
+                    {item.transactionRef ? (
+                      <View style={styles.refChip}>
+                        <Text numberOfLines={1} style={styles.refChipText}>
+                          Ref: {item.transactionRef}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* Action Buttons */}
+                  <View style={styles.cardActions}>
+                    <TouchableOpacity
+                      style={styles.downloadBtn}
+                      activeOpacity={0.85}
+                      disabled={isBusy}
+                      onPress={() => handleDownload(item)}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name="download-outline"
+                            size={16}
+                            color="#ffffff"
+                          />
+                          <Text style={styles.downloadText}>Download PDF</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.shareBtn}
+                      activeOpacity={0.85}
+                      disabled={isBusy}
+                      onPress={() => handleShare(item)}
+                    >
+                      <Ionicons
+                        name="share-social-outline"
+                        size={16}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.shareText}>Share</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            }}
+          />
+        </>
+      )}
 
       {/* Admin Generate Receipt Modal */}
       <Modal
@@ -812,6 +909,33 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "700",
       fontSize: 13,
     },
+    signInCard: {
+      alignItems: "center",
+      paddingVertical: spacing.xl,
+      paddingHorizontal: spacing.lg,
+      marginTop: spacing.sm,
+    },
+    lockCircle: {
+      width: 58,
+      height: 58,
+      borderRadius: radius.full,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: spacing.md,
+    },
+    signInTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: 6,
+    },
+    helperText: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      lineHeight: 20,
+      textAlign: "center",
+    },
     summaryStrip: {
       flexDirection: "row",
       alignItems: "center",
@@ -868,7 +992,7 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.border,
       borderRadius: radius.md,
       paddingHorizontal: spacing.md,
-      marginBottom: spacing.sm,
+      marginBottom: spacing.md,
     },
     searchIcon: {
       marginRight: 8,
