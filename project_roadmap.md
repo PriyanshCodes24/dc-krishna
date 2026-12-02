@@ -1,6 +1,6 @@
 # DC-Krishna Residency — Product Roadmap & Future Goals
 
-This document tracks completed milestones, immediate next steps, and future enhancements for the **DC-Krishna** society app.
+This document tracks completed milestones, committee feedback for initial launch, and future enhancements for the **DC-Krishna** society app.
 
 ---
 
@@ -11,8 +11,8 @@ This document tracks completed milestones, immediate next steps, and future enha
 - Real-time live vote counts, percentages, and progress bars powered by **Socket.IO**.
 - Committee Admin controls to create polls, close/reopen voting, and delete polls.
 
-### B. Private Complaint Box (Issue Tracker — Live)
-- Server-enforced privacy: complaints are visible **only** to the submitting plot and Committee Admins.
+### B. Private Suggestions / Issue Box (Live — Hidden for Initial Launch)
+- Server-enforced privacy: submissions are visible **only** to the submitting plot and Committee Admins.
 - Tap-friendly category chips (*Water*, *Streetlight*, *Cleanliness*, *Security*, *Other*) and keyboard-safe layouts.
 - Tamper-proof history (no deletion), live status tracking (`Received` → `In Progress` → `Resolved`), and locked Committee responses with an explicit **Edit Reply** toggle.
 
@@ -27,13 +27,27 @@ This document tracks completed milestones, immediate next steps, and future enha
 
 ---
 
-## 2. Immediate Next Up (V2.1)
+## 2. Committee Feedback — Initial Release Checklist (V2.1)
 
-### A. Receipt Download Privacy (`receipts.tsx`)
-- **Restricted PDF Download / Share:** Keep the full receipts ledger visible for transparency, but allow residents to **Download PDF** or **Share** only receipts belonging to their signed-in `plotNo` (while Committee Admins can download/share any receipt).
+### A. Hide Suggestions Tab for Initial Release (`_layout.tsx` & `complaints.tsx`)
+- Rename **"Complaint Box"** → **"Suggestions"** across UI labels and headings.
+- Hide the **Suggestions** tab from the bottom navigation bar for the initial launch until the committee approves enabling it.
 
-### B. Admin Plot Password Reset UI (`index.tsx`)
-- Wire the existing `POST /api/auth/reset-plot-password` endpoint to a **Reset Password** action inside the Admin plot card / edit modal so committee members can clear a forgotten password and let a resident re-claim their plot.
+### B. Plot Directory Privacy (`plots.js` & `index.tsx`)
+- **Hide Owner Info from Residents:** Restrict owner names, mobile numbers, and tenant contact records so regular residents cannot view private owner details; keep full directory details and Call/WhatsApp actions visible to **Committee Admins** (`x-admin-pin`).
+
+### C. Receipt Privacy & Collector Accountability (`Receipt.js`, `receipts.js` & `receipts.tsx`)
+- **Resident-Only Receipt Visibility:** Scope `GET /api/receipts` on the backend so signed-in residents only see and download receipts belonging to their own `plotNo`, while Committee Admins continue to see the full wing ledger.
+- **Collector / Department Handler Info (`generatedBy`):** Record which committee member generated each receipt (e.g., *Priyansh – Navratri Maintenance* vs. *Dhruval – Event Donations*) and display it on the receipt card and PDF letterhead so fund custody is transparent.
+
+### D. Admin Poll Voter Breakdown (`polls.tsx`)
+- Add an **Admin-only expandable voter list** on each poll card showing which plots have voted and which specific option each plot selected.
+
+### E. Useful Numbers Directory (New Screen/Section)
+- Add a **Useful Numbers** page listing essential society contacts (Electrician, Plumber, Cleaning Department, Security Gate, Committee Members) with one-tap **Call** and **WhatsApp** actions, manageable by Committee Admins.
+
+### F. OTP-Based Resident Login (`auth.js` & `PlotLoginModal.tsx`)
+- Replace the personal password setup/login flow with **mobile OTP verification** sent to the registered owner/tenant number so only verified household members can sign into a plot.
 
 ---
 
@@ -49,10 +63,8 @@ This document tracks completed milestones, immediate next steps, and future enha
 ## 4. Future V3 Enhancements (Backlog)
 
 - **Push Notifications:**
-  - Notify logged-in Krishna wing devices when a new Invite, Poll, or Receipt is published, or when a resident's complaint receives a status update or committee reply.
-- **Forgot Password / Self-Service Reset:**
-  - Allow residents who forget their password to reset it directly by re-verifying the last 4 digits of their registered mobile number.
-- **Vehicle & Emergency Directory Search:**
+  - Notify logged-in Krishna wing devices when a new Invite, Poll, or Receipt is published, or when a resident's suggestion receives a status update or committee reply.
+- **Vehicle & Emergency Directory Search (Admin / Security):**
   - Quick lookup by vehicle number plate or blood group / emergency contact for security and medical situations.
 - **Annual Financial Summary (Admin):**
-  - Exportable CSV/PDF summary of total maintenance and donation collections by financial year and plot payment status (*Paid* vs. *Pending*).
+  - Exportable CSV/PDF summary of total maintenance and donation collections by financial year, collector/department, and plot payment status (*Paid* vs. *Pending*).
