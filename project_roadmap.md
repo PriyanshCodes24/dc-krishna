@@ -1,53 +1,48 @@
-# DC-Krishna Residency — Product Roadmap & Future Goals
+# DC-Krishna — Product Roadmap & Future Goals
 
-This document tracks completed milestones, committee feedback for initial launch, and future enhancements for the **DC-Krishna** society app.
+This document tracks completed milestones, committee feedback for initial launch, and future enhancements for the **DC Krishna** society app.
 
 ---
 
-## 1. Completed V2 Milestones
+## 1. Completed V2 & V2.1 Milestones
 
-### A. Community Polls (One Vote Per Plot — Live)
+### A. App Rebranding & 1-Tap Receipt Downloads (Live)
+- Rebranded app name, launcher icon, and splash screen (`#0c1b33`) to **DC Krishna**.
+- Upgraded receipt PDF downloads (`pdfReceipt.ts`) with `react-native-blob-util` + Android `MediaStore` for **1-tap direct saving to `Downloads/`** without folder picker prompts on Android 10+ (with `StorageAccessFramework` fallback for Expo Go).
+
+### B. Receipt Privacy & Collector Accountability (Live)
+- **Server-Side Receipt Privacy (`GET /api/receipts`):** Scoped receipts on the backend so signed-in residents only fetch and download receipts belonging to their own plot(s), while Committee Admins (`x-admin-pin`) view the full society ledger.
+- **Collector Tracking (`generatedBy`):** Required committee member collector tracking on every newly issued receipt, displayed on receipt cards and PDF letterheads.
+
+### C. Plot Directory Privacy & Hidden Suggestions Tab (Live)
+- **Plot Directory Privacy (`plots.js` & `index.tsx`):** Stripped owner names, mobile numbers, and Open Plot contact details/Call/WhatsApp actions for regular residents; kept full directory records and actions visible to Committee Admins.
+- **Suggestions Tab (`suggestions.tsx` & `_layout.tsx`):** Renamed *"Complaint Box"* → *"Suggestions"* and hidden the tab (`href: null`) for initial launch until committee sign-off.
+
+### D. Community Polls (One Vote Per Plot — Live)
 - Strictly **1 vote per Krishna wing plot** (`A1–A50`, `B1–B130`), enforced atomically on the backend via the signed-in resident's `plotNo`.
 - Real-time live vote counts, percentages, and progress bars powered by **Socket.IO**.
 - Committee Admin controls to create polls, close/reopen voting, and delete polls.
 
-### B. Private Suggestions / Issue Box (Live — Hidden for Initial Launch)
-- Server-enforced privacy: submissions are visible **only** to the submitting plot and Committee Admins.
-- Tap-friendly category chips (*Water*, *Streetlight*, *Cleanliness*, *Security*, *Other*) and keyboard-safe layouts.
-- Tamper-proof history (no deletion), live status tracking (`Received` → `In Progress` → `Resolved`), and locked Committee responses with an explicit **Edit Reply** toggle.
-
-### C. Plot Directory Admin Controls & Auto OTA Updates (Live)
-- Committee Admin **Edit** and **Delete** controls on plot cards in `PlotDirectoryScreen`.
-- Automatic EAS OTA update checker on app launch and foreground resume with a one-tap **Update Now** prompt.
-
-### D. Receipts Ledger UI, Search & Filters, and Admin Totals (Live)
-- Centered **`+ New Receipt`** modal for Committee Admins with preset/custom purpose selection, 2×2 payment mode selector (`UPI`, `Cash`, `Cheque`, `Bank Transfer`), and direct **Save** flow.
-- Admin-only **Total Recorded** collection summary strip (`isAdmin`-gated).
-- Instant search bar with clear button, pull-to-refresh, and quick filter pills (*All Receipts*, *My Plot*, *UPI*, *Cash / Cheque / Bank*).
+### E. Two-Tier Auth & Dark Mode Polish (Live)
+- Evaluated SMS OTP gateways; retained zero-cost **Plot Claim (last 4 mobile digits) + Personal Password** authentication to avoid TRAI personal-SIM spam blocking and per-SMS gateway fees.
+- Full Light & Dark mode support across all tabs, inputs, `PlotLoginModal`, and themed in-app sign-in/sign-out notices.
 
 ---
 
-## 2. Committee Feedback — Initial Release Checklist (V2.1)
+## 2. Remaining Initial Release Items (V2.2)
 
-### A. Hide Suggestions Tab for Initial Release (`_layout.tsx` & `complaints.tsx`)
-- Rename **"Complaint Box"** → **"Suggestions"** across UI labels and headings.
-- Hide the **Suggestions** tab from the bottom navigation bar for the initial launch until the committee approves enabling it.
+### A. Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls (`auth.js`, `AuthContext.tsx`, `polls.js`)
+- Automatically link multiple plots registered under the same mobile number under one resident session with a header switcher pill (`A12 ▾`).
+- Deduplicate poll votes by verified mobile number so multi-plot owners cast **1 vote per owner** while viewing receipts across all their linked plots.
 
-### B. Plot Directory Privacy (`plots.js` & `index.tsx`)
-- **Hide Owner Info from Residents:** Restrict owner names, mobile numbers, and tenant contact records so regular residents cannot view private owner details; keep full directory details and Call/WhatsApp actions visible to **Committee Admins** (`x-admin-pin`).
+### B. Admin Poll Voter Breakdown (`polls.tsx`)
+- Add an **Admin-only expandable voter list** on each poll card showing which specific plots voted for each option.
 
-### C. Receipt Privacy & Collector Accountability (`Receipt.js`, `receipts.js` & `receipts.tsx`)
-- **Resident-Only Receipt Visibility:** Scope `GET /api/receipts` on the backend so signed-in residents only see and download receipts belonging to their own `plotNo`, while Committee Admins continue to see the full wing ledger.
-- **Collector / Department Handler Info (`generatedBy`):** Record which committee member generated each receipt (e.g., *Priyansh – Navratri Maintenance* vs. *Dhruval – Event Donations*) and display it on the receipt card and PDF letterhead so fund custody is transparent.
+### C. Useful Numbers Directory (New Screen/Section)
+- Add a **Useful Numbers** directory listing essential society contacts (Electrician, Plumber, Cleaning Staff, Security Gate, Committee Members) with one-tap **Call** and **WhatsApp** actions, manageable by Committee Admins.
 
-### D. Admin Poll Voter Breakdown (`polls.tsx`)
-- Add an **Admin-only expandable voter list** on each poll card showing which plots have voted and which specific option each plot selected.
-
-### E. Useful Numbers Directory (New Screen/Section)
-- Add a **Useful Numbers** page listing essential society contacts (Electrician, Plumber, Cleaning Department, Security Gate, Committee Members) with one-tap **Call** and **WhatsApp** actions, manageable by Committee Admins.
-
-### F. OTP-Based Resident Login (`auth.js` & `PlotLoginModal.tsx`)
-- Replace the personal password setup/login flow with **mobile OTP verification** sent to the registered owner/tenant number so only verified household members can sign into a plot.
+### D. Admin Plot Password Reset UI (`index.tsx` / `auth.js`)
+- Surface a 1-tap **Reset Password** button for Committee Admins on claimed plot cards so residents who forget their password can immediately re-claim their plot.
 
 ---
 
