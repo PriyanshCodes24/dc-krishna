@@ -59,13 +59,17 @@ interface Receipt extends ReceiptData {
 type ReceiptFilter = "ALL" | "MY_PLOT" | "UPI" | "OTHER_MODE";
 
 export default function ReceiptsScreen() {
+  const auth = useAuth() as any;
   const {
     isAdmin,
     adminPin,
     isResidentLoggedIn,
     residentPlotNo,
     openLoginModal,
-  } = useAuth();
+  } = auth;
+  const residentToken: string | undefined = auth.residentToken || auth.token;
+  const residentName: string | undefined = auth.residentName;
+
   const { colors, sharedStyles } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -81,6 +85,15 @@ export default function ReceiptsScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [busyReceiptId, setBusyReceiptId] = useState<string | null>(null);
 
+  const defaultCollector = useMemo(() => {
+    if (residentName && residentPlotNo) {
+      return `${residentName} (${residentPlotNo})`;
+    }
+    if (residentName) return residentName;
+    if (residentPlotNo) return `Committee (${residentPlotNo})`;
+    return "";
+  }, [residentName, residentPlotNo]);
+
   const [plotNo, setPlotNo] = useState("");
   const [payerName, setPayerName] = useState("");
   const [selectedPurpose, setSelectedPurpose] = useState<string>(
@@ -90,15 +103,14 @@ export default function ReceiptsScreen() {
   const [amount, setAmount] = useState("");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
   const [transactionRef, setTransactionRef] = useState("");
+  const [generatedBy, setGeneratedBy] = useState(defaultCollector);
 
   const canAccess = isAdmin || (isResidentLoggedIn && Boolean(residentPlotNo));
 
   const isCustomPurpose = selectedPurpose === "Other (Custom)...";
-  const finalPurpose = isCustomPurpose
-    ? customPurpose.trim()
-    : selectedPurpose;
+  const finalPurpose = isCustomPurpose ? customPurpose.trim() : selectedPurpose;
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setPlotNo("");
     setPayerName("");
     setSelectedPurpose("Annual Maintenance 2026");
@@ -106,6 +118,12 @@ export default function ReceiptsScreen() {
     setAmount("");
     setPaymentMode("UPI");
     setTransactionRef("");
+    setGeneratedBy(defaultCollector);
+  }, [defaultCollector]);
+
+  const openCreateModal = () => {
+    resetForm();
+    setCreateModalVisible(true);
   };
 
   const closeCreateModal = () => {
@@ -130,7 +148,18 @@ export default function ReceiptsScreen() {
       }
 
       try {
-        const res = await fetch(`${API_URL}?t=${Date.now()}`);
+        const headers: Record<string, string> = {};
+        if (isAdmin && adminPin) {
+          headers["x-admin-pin"] = adminPin;
+        }
+        if (residentToken) {
+          headers["Authorization"] = `Bearer ${residentToken}`;
+        }
+        if (residentPlotNo) {
+          headers["x-plot-no"] = residentPlotNo;
+        }
+
+        const res = await fetch(`${API_URL}?t=${Date.now()}`, { headers });
         const rawText = await res.text();
         if (!res.ok) return;
 
@@ -143,7 +172,7 @@ export default function ReceiptsScreen() {
         setRefreshing(false);
       }
     },
-    [canAccess],
+    [canAccess, isAdmin, adminPin, residentToken, residentPlotNo],
   );
 
   useEffect(() => {
@@ -153,12 +182,13 @@ export default function ReceiptsScreen() {
   const handleSaveReceipt = async () => {
     const cleanPlot = plotNo.trim().toUpperCase();
     const cleanPayer = payerName.trim();
+    const cleanCollector = generatedBy.trim();
     const numericAmount = Number(amount.trim());
 
-    if (!cleanPlot || !cleanPayer || !amount.trim()) {
+    if (!cleanPlot || !cleanPayer || !amount.trim() || !cleanCollector) {
       Alert.alert(
         "Missing Info",
-        "Plot No, Payer Name, and Amount are required.",
+        "Plot No, Payer Name, Amount, and Collected By are required.",
       );
       return;
     }
@@ -192,6 +222,7 @@ export default function ReceiptsScreen() {
           amount: numericAmount,
           paymentMode,
           transactionRef: transactionRef.trim(),
+          generatedBy: cleanCollector,
         }),
       });
 
@@ -247,7 +278,6 @@ export default function ReceiptsScreen() {
     const q = search.trim().toLowerCase();
 
     return receipts.filter((r) => {
-      // Non-admin residents can ONLY see receipts for their own plot
       if (!isAdmin) {
         if (
           !residentPlotNo ||
@@ -263,11 +293,11 @@ export default function ReceiptsScreen() {
         r.payerName.toLowerCase().includes(q) ||
         (r.receiptNo || "").toLowerCase().includes(q) ||
         r.purpose.toLowerCase().includes(q) ||
-        r.paymentMode.toLowerCase().includes(q);
+        r.paymentMode.toLowerCase().includes(q) ||
+        (r.generatedBy || "").toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
 
-      // Mode & plot filters apply to Admin only
       if (isAdmin) {
         if (filter === "MY_PLOT" && residentPlotNo) {
           return r.plotNo.toUpperCase() === residentPlotNo.toUpperCase();
@@ -281,8 +311,7 @@ export default function ReceiptsScreen() {
   }, [receipts, search, filter, residentPlotNo, isAdmin]);
 
   const totalCollected = useMemo(
-    () =>
-      filteredReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+    () => filteredReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
     [filteredReceipts],
   );
 
@@ -296,7 +325,10 @@ export default function ReceiptsScreen() {
   }
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+    <SafeAreaView
+      style={sharedStyles.screenContainer}
+      edges={["left", "right"]}
+    >
       {/* Top Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
@@ -320,7 +352,7 @@ export default function ReceiptsScreen() {
         {isAdmin && (
           <TouchableOpacity
             style={styles.newReceiptBtn}
-            onPress={() => setCreateModalVisible(true)}
+            onPress={openCreateModal}
             activeOpacity={0.85}
           >
             <Ionicons name="add" size={16} color="#ffffff" />
@@ -333,11 +365,7 @@ export default function ReceiptsScreen() {
       {!canAccess ? (
         <View style={[sharedStyles.card, styles.signInCard]}>
           <View style={styles.lockCircle}>
-            <Ionicons
-              name="receipt-outline"
-              size={30}
-              color={colors.primary}
-            />
+            <Ionicons name="receipt-outline" size={30} color={colors.primary} />
           </View>
           <Text style={styles.signInTitle}>View Your Plot Receipts</Text>
           <Text style={styles.helperText}>
@@ -403,7 +431,7 @@ export default function ReceiptsScreen() {
               style={styles.searchInput}
               placeholder={
                 isAdmin
-                  ? "Search plot, payer, receipt no, or purpose..."
+                  ? "Search plot, payer, collector, or receipt no..."
                   : "Search receipt no, purpose, or payment mode..."
               }
               placeholderTextColor={colors.muted}
@@ -417,11 +445,7 @@ export default function ReceiptsScreen() {
                 style={styles.clearBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons
-                  name="close-circle"
-                  size={18}
-                  color={colors.muted}
-                />
+                <Ionicons name="close-circle" size={18} color={colors.muted} />
               </TouchableOpacity>
             )}
           </View>
@@ -574,6 +598,19 @@ export default function ReceiptsScreen() {
                         <Text style={styles.metaText}>{formattedDate}</Text>
                       </View>
                     )}
+
+                    {item.generatedBy ? (
+                      <View style={styles.metaItem}>
+                        <Ionicons
+                          name="person-circle-outline"
+                          size={14}
+                          color={colors.primary}
+                        />
+                        <Text style={styles.collectorText}>
+                          Collected by {item.generatedBy}
+                        </Text>
+                      </View>
+                    ) : null}
 
                     {item.transactionRef ? (
                       <View style={styles.refChip}>
@@ -745,6 +782,15 @@ export default function ReceiptsScreen() {
                   );
                 })}
               </View>
+
+              <Text style={styles.label}>
+                Collected By (Committee Member) *
+              </Text>
+              <AppInput
+                placeholder="e.g. Rameshbhai Shah (B12)"
+                value={generatedBy}
+                onChangeText={setGeneratedBy}
+              />
 
               <Text style={styles.label}>
                 Transaction / Cheque Reference (Optional)
@@ -1122,6 +1168,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 12,
       color: colors.muted,
       fontWeight: "500",
+    },
+    collectorText: {
+      fontSize: 12,
+      color: colors.primary,
+      fontWeight: "600",
     },
     refChip: {
       backgroundColor: colors.inputBg,
