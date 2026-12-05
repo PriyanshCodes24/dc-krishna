@@ -31,23 +31,20 @@ const API_URL = `${API_BASE_URL}/receipts`;
 
 const PURPOSE_OPTIONS = [
   "Annual Maintenance 2026",
-  "Monthly Maintenance",
   "Navratri / Festival Fund",
   "Temple / Ganesh Utsav Fund",
-  "Water & Borewell Maintenance",
-  "Security & Streetlight Fund",
   "Development / Repair Fund",
   "Other (Custom)...",
 ] as const;
 
-type PaymentMode = "UPI" | "Cash" | "Cheque" | "Bank Transfer";
+type PaymentMode = "Cash" | "UPI" | "Cheque" | "Bank Transfer";
 
 const PAYMENT_MODES: {
   value: PaymentMode;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { value: "UPI", icon: "phone-portrait-outline" },
   { value: "Cash", icon: "cash-outline" },
+  { value: "UPI", icon: "phone-portrait-outline" },
   { value: "Cheque", icon: "document-text-outline" },
   { value: "Bank Transfer", icon: "business-outline" },
 ];
@@ -56,7 +53,7 @@ interface Receipt extends ReceiptData {
   _id: string;
 }
 
-type ReceiptFilter = "ALL" | "MY_PLOT" | "UPI" | "OTHER_MODE";
+type ReceiptFilter = "ALL" | "MY_PLOT";
 
 export default function ReceiptsScreen() {
   const auth = useAuth() as any;
@@ -101,7 +98,7 @@ export default function ReceiptsScreen() {
   );
   const [customPurpose, setCustomPurpose] = useState("");
   const [amount, setAmount] = useState("");
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("Cash");
   const [transactionRef, setTransactionRef] = useState("");
   const [generatedBy, setGeneratedBy] = useState(defaultCollector);
 
@@ -116,7 +113,7 @@ export default function ReceiptsScreen() {
     setSelectedPurpose("Annual Maintenance 2026");
     setCustomPurpose("");
     setAmount("");
-    setPaymentMode("UPI");
+    setPaymentMode("Cash");
     setTransactionRef("");
     setGeneratedBy(defaultCollector);
   }, [defaultCollector]);
@@ -298,12 +295,8 @@ export default function ReceiptsScreen() {
 
       if (!matchesSearch) return false;
 
-      if (isAdmin) {
-        if (filter === "MY_PLOT" && residentPlotNo) {
-          return r.plotNo.toUpperCase() === residentPlotNo.toUpperCase();
-        }
-        if (filter === "UPI") return r.paymentMode === "UPI";
-        if (filter === "OTHER_MODE") return r.paymentMode !== "UPI";
+      if (isAdmin && filter === "MY_PLOT" && residentPlotNo) {
+        return r.plotNo.toUpperCase() === residentPlotNo.toUpperCase();
       }
 
       return true;
@@ -451,7 +444,7 @@ export default function ReceiptsScreen() {
           </View>
 
           {/* Admin-Only Filter Pills */}
-          {isAdmin && (
+          {isAdmin && residentPlotNo && (
             <View style={styles.filterContainer}>
               <ScrollView
                 horizontal
@@ -461,16 +454,10 @@ export default function ReceiptsScreen() {
                 {(
                   [
                     { key: "ALL", label: "All Receipts" },
-                    ...(residentPlotNo
-                      ? [
-                          {
-                            key: "MY_PLOT" as const,
-                            label: `My Plot (${residentPlotNo})`,
-                          },
-                        ]
-                      : []),
-                    { key: "UPI", label: "UPI" },
-                    { key: "OTHER_MODE", label: "Cash / Cheque / Bank" },
+                    {
+                      key: "MY_PLOT",
+                      label: `My Plot (${residentPlotNo})`,
+                    },
                   ] as const
                 ).map((tab) => {
                   const active = filter === tab.key;
@@ -786,11 +773,27 @@ export default function ReceiptsScreen() {
               <Text style={styles.label}>
                 Collected By (Committee Member) *
               </Text>
-              <AppInput
-                placeholder="e.g. Rameshbhai Shah (B12)"
-                value={generatedBy}
-                onChangeText={setGeneratedBy}
-              />
+              <View style={styles.inputWithClearWrapper}>
+                <AppInput
+                  placeholder="e.g. Rameshbhai Shah (B12)"
+                  value={generatedBy}
+                  onChangeText={setGeneratedBy}
+                  style={generatedBy.length > 0 ? styles.inputWithClear : undefined}
+                />
+                {generatedBy.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setGeneratedBy("")}
+                    style={styles.inputClearBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons
+                      name="close-circle"
+                      size={18}
+                      color={colors.muted}
+                    />
+                  </TouchableOpacity>
+                )}
+              </View>
 
               <Text style={styles.label}>
                 Transaction / Cheque Reference (Optional)
@@ -1348,6 +1351,18 @@ const createStyles = (colors: ThemeColors) =>
     modeCardTextActive: {
       color: "#ffffff",
       fontWeight: "700",
+    },
+    inputWithClearWrapper: {
+      position: "relative",
+      justifyContent: "center",
+    },
+    inputWithClear: {
+      paddingRight: 38,
+    },
+    inputClearBtn: {
+      position: "absolute",
+      right: 12,
+      top: 13,
     },
     modalFooter: {
       flexDirection: "row",
