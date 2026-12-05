@@ -38,7 +38,7 @@ export function PlotLoginModal() {
   const [phoneLast4, setPhoneLast4] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  // Add state inside PlotLoginModal:
+  const [displayLoggedIn, setDisplayLoggedIn] = useState(isResidentLoggedIn);
   const [notice, setNotice] = useState<{
     title: string;
     message: string;
@@ -46,6 +46,7 @@ export function PlotLoginModal() {
 
   useEffect(() => {
     if (loginModalVisible) {
+      setDisplayLoggedIn(isResidentLoggedIn);
       setStep("plot");
       setPlotInput("");
       setPlotInfo(null);
@@ -99,13 +100,13 @@ export function PlotLoginModal() {
         }
         await setupPlotPassword(plotInfo.plotNo, phoneLast4, password);
       }
-      // closeLoginModal();
-      // Alert.alert("Login", `Welcome, House ${plotInfo.plotNo}!`);
       closeLoginModal();
-      setNotice({
-        title: "Signed In",
-        message: `Welcome, House ${plotInfo.plotNo}!`,
-      });
+      setTimeout(() => {
+        setNotice({
+          title: "Signed In",
+          message: `Welcome, House ${plotInfo.plotNo}!`,
+        });
+      }, 200);
     } catch (err: any) {
       Alert.alert("Could Not Login", err.message);
     } finally {
@@ -113,18 +114,15 @@ export function PlotLoginModal() {
     }
   };
 
-  // const handleLogout = async () => {
-  //   await logoutPlot();
-  //   closeLoginModal();
-  //   Alert.alert("Signed Out", "You have signed out of your house account.");
-  // };
   const handleLogout = async () => {
     await logoutPlot();
     closeLoginModal();
-    setNotice({
-      title: "Signed Out",
-      message: "You have signed out of your house account.",
-    });
+    setTimeout(() => {
+      setNotice({
+        title: "Signed Out",
+        message: "You have signed out of your house account.",
+      });
+    }, 200);
   };
 
   return (
@@ -143,7 +141,7 @@ export function PlotLoginModal() {
             <ScrollView keyboardShouldPersistTaps="handled">
               <View style={styles.headerRow}>
                 <Text style={styles.title}>
-                  {isResidentLoggedIn ? "My House" : "Login to My House"}
+                  {displayLoggedIn ? "My House" : "Login to My House"}
                 </Text>
                 <TouchableOpacity
                   onPress={closeLoginModal}
@@ -153,7 +151,7 @@ export function PlotLoginModal() {
                 </TouchableOpacity>
               </View>
 
-              {!isResidentLoggedIn && (
+              {!displayLoggedIn && (
                 <View style={styles.progressTrack}>
                   <View
                     style={[styles.progressSegment, styles.progressActive]}
@@ -167,7 +165,7 @@ export function PlotLoginModal() {
                 </View>
               )}
 
-              {isResidentLoggedIn ? (
+              {displayLoggedIn ? (
                 <View>
                   <View style={styles.profileBox}>
                     <Text style={styles.plotBadge}>HOUSE {residentPlotNo}</Text>
