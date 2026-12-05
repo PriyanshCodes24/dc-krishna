@@ -89,3 +89,58 @@ export const createSharedStyles = (c: ThemeColors) =>
   });
 
 export const sharedStyles = createSharedStyles(lightColors);
+
+export const typography = {
+  screenTitle: {
+    fontSize: 22,
+    fontWeight: "800" as const,
+    letterSpacing: -0.35,
+    lineHeight: 28,
+  },
+  screenSubtitle: {
+    fontSize: 12.5,
+    fontWeight: "500" as const,
+    lineHeight: 17,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "700" as const,
+    letterSpacing: -0.2,
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    fontWeight: "500" as const,
+  },
+  sectionHeading: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    letterSpacing: 0.7,
+    textTransform: "uppercase" as const,
+  },
+  cardTitle: {
+    fontSize: 16.5,
+    fontWeight: "700" as const,
+    letterSpacing: -0.15,
+    lineHeight: 22,
+  },
+  body: {
+    fontSize: 14,
+    fontWeight: "400" as const,
+    lineHeight: 21,
+  },
+  label: {
+    fontSize: 12.5,
+    fontWeight: "600" as const,
+    lineHeight: 17,
+  },
+  badge: {
+    fontSize: 11.5,
+    fontWeight: "700" as const,
+    letterSpacing: 0.2,
+  },
+  button: {
+    fontSize: 13.5,
+    fontWeight: "700" as const,
+    letterSpacing: 0.15,
+  },
+};

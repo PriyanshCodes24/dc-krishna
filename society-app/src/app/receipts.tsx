@@ -329,16 +329,16 @@ export default function ReceiptsScreen() {
             style={styles.header}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.85}
+            minimumFontScale={0.82}
           >
             Maintenance Receipts
           </Text>
-          <Text style={styles.subHeaderLabel}>
+          <Text style={styles.subHeaderLabel} numberOfLines={1}>
             {isAdmin
-              ? "Society Payment Ledger"
+              ? "Krishna Vibhag • Payment Ledger"
               : residentPlotNo
                 ? `Plot ${residentPlotNo} • Your Payment Receipts`
-                : "Krishna Vibhag Payment Ledger"}
+                : "Krishna Vibhag • Payment Ledger"}
           </Text>
         </View>
 
@@ -348,7 +348,9 @@ export default function ReceiptsScreen() {
             onPress={openCreateModal}
             activeOpacity={0.85}
           >
-            <Ionicons name="add" size={16} color="#ffffff" />
+            <View style={styles.newReceiptIconCircle}>
+              <Ionicons name="add" size={15} color={colors.primary} />
+            </View>
             <Text style={styles.newReceiptBtnText}>New Receipt</Text>
           </TouchableOpacity>
         )}
@@ -469,6 +471,7 @@ export default function ReceiptsScreen() {
                         active && styles.filterPillActive,
                       ]}
                       onPress={() => setFilter(tab.key)}
+                      activeOpacity={0.8}
                     >
                       <Text
                         style={[
@@ -501,11 +504,13 @@ export default function ReceiptsScreen() {
             }
             ListEmptyComponent={
               <View style={[sharedStyles.card, styles.emptyCard]}>
-                <Ionicons
-                  name="receipt-outline"
-                  size={34}
-                  color={colors.muted}
-                />
+                <View style={styles.emptyIconCircle}>
+                  <Ionicons
+                    name="receipt-outline"
+                    size={28}
+                    color={colors.primary}
+                  />
+                </View>
                 <Text style={styles.emptyTitle}>No receipts found</Text>
                 <Text style={styles.emptySub}>
                   {search.trim() || (isAdmin && filter !== "ALL")
@@ -552,7 +557,7 @@ export default function ReceiptsScreen() {
                   <View style={styles.purposeRow}>
                     <Ionicons
                       name="pricetag-outline"
-                      size={13}
+                      size={13.5}
                       color={colors.textSecondary}
                     />
                     <Text style={styles.purposeText}>{item.purpose}</Text>
@@ -778,7 +783,9 @@ export default function ReceiptsScreen() {
                   placeholder="e.g. Rameshbhai Shah (B12)"
                   value={generatedBy}
                   onChangeText={setGeneratedBy}
-                  style={generatedBy.length > 0 ? styles.inputWithClear : undefined}
+                  style={
+                    generatedBy.length > 0 ? styles.inputWithClear : undefined
+                  }
                 />
                 {generatedBy.length > 0 && (
                   <TouchableOpacity
@@ -830,7 +837,7 @@ export default function ReceiptsScreen() {
                       size={18}
                       color="#ffffff"
                     />
-                    <Text style={styles.submitBtnText}>Save</Text>
+                    <Text style={styles.submitBtnText}>Save Receipt</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -917,29 +924,31 @@ const createStyles = (colors: ThemeColors) =>
     },
     loadingText: {
       marginTop: spacing.md,
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: "600",
-      color: colors.text,
+      color: colors.textSecondary,
     },
     headerRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      gap: 14,
+      gap: 10,
       marginTop: spacing.md,
       marginBottom: spacing.md,
     },
     titleGroup: {
       flex: 1,
-      flexShrink: 1,
+      minWidth: 0,
     },
     header: {
-      fontSize: 18,
-      fontWeight: "700",
+      fontSize: 22,
+      fontWeight: "800",
       color: colors.text,
+      letterSpacing: -0.35,
     },
     subHeaderLabel: {
-      fontSize: 12,
+      fontSize: 12.5,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 2,
     },
@@ -947,16 +956,31 @@ const createStyles = (colors: ThemeColors) =>
       flexShrink: 0,
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      backgroundColor: colors.success,
-      paddingHorizontal: 12,
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingLeft: 8,
+      paddingRight: 14,
       paddingVertical: 8,
-      borderRadius: radius.md,
+      borderRadius: radius.full,
+      elevation: 2,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.22,
+      shadowRadius: 4,
+    },
+    newReceiptIconCircle: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: "#ffffff",
+      alignItems: "center",
+      justifyContent: "center",
     },
     newReceiptBtnText: {
       color: "#ffffff",
       fontWeight: "700",
       fontSize: 13,
+      letterSpacing: 0.15,
     },
     signInCard: {
       alignItems: "center",
@@ -977,12 +1001,13 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 18,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
       marginBottom: 6,
     },
     helperText: {
       fontSize: 14,
       color: colors.textSecondary,
-      lineHeight: 20,
+      lineHeight: 21,
       textAlign: "center",
     },
     summaryStrip: {
@@ -1011,7 +1036,7 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
     },
     summaryLabel: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "600",
       color: colors.muted,
     },
@@ -1019,12 +1044,13 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       fontWeight: "800",
       color: colors.success,
+      letterSpacing: -0.2,
     },
     summaryRight: {
       alignItems: "flex-end",
     },
     summaryCountLabel: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "600",
       color: colors.muted,
     },
@@ -1067,7 +1093,7 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 6,
+      paddingVertical: 7,
       borderRadius: radius.full,
     },
     filterPillActive: {
@@ -1081,22 +1107,33 @@ const createStyles = (colors: ThemeColors) =>
     },
     filterPillTextActive: {
       color: "#ffffff",
+      fontWeight: "700",
     },
     emptyCard: {
       alignItems: "center",
       paddingVertical: spacing.xl,
     },
+    emptyIconCircle: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     emptyTitle: {
       fontSize: 16,
       fontWeight: "700",
       color: colors.text,
-      marginTop: spacing.sm,
+      marginTop: spacing.md,
     },
     emptySub: {
-      fontSize: 13,
+      fontSize: 13.5,
       color: colors.muted,
       marginTop: 4,
       textAlign: "center",
+      lineHeight: 19,
+      paddingHorizontal: spacing.md,
     },
     cardTopRow: {
       flexDirection: "row",
@@ -1116,9 +1153,10 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.sm,
     },
     plotPillText: {
-      fontSize: 12,
+      fontSize: 11.5,
       fontWeight: "800",
       color: colors.primary,
+      letterSpacing: 0.2,
     },
     rcpNo: {
       fontWeight: "700",
@@ -1137,9 +1175,10 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 15,
     },
     payer: {
-      fontSize: 16,
+      fontSize: 16.5,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.15,
     },
     purposeRow: {
       flexDirection: "row",
@@ -1148,7 +1187,7 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: 4,
     },
     purposeText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
       color: colors.textSecondary,
     },
@@ -1157,7 +1196,7 @@ const createStyles = (colors: ThemeColors) =>
       flexWrap: "wrap",
       alignItems: "center",
       gap: 10,
-      marginTop: 8,
+      marginTop: 10,
       paddingTop: 8,
       borderTopWidth: 1,
       borderTopColor: colors.border,
@@ -1185,7 +1224,7 @@ const createStyles = (colors: ThemeColors) =>
       maxWidth: 160,
     },
     refChipText: {
-      fontSize: 11,
+      fontSize: 11.5,
       color: colors.textSecondary,
       fontWeight: "600",
     },
@@ -1201,13 +1240,14 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       gap: 6,
       backgroundColor: colors.primary,
-      paddingVertical: 9,
+      paddingVertical: 10,
       borderRadius: radius.md,
     },
     downloadText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
     shareBtn: {
       flex: 1,
@@ -1216,13 +1256,14 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       gap: 6,
       backgroundColor: colors.primaryLight,
-      paddingVertical: 9,
+      paddingVertical: 10,
       borderRadius: radius.md,
     },
     shareText: {
       color: colors.primary,
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
     modalOverlay: {
       flex: 1,
@@ -1272,9 +1313,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
     },
     modalSubtitle: {
       fontSize: 12,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 1,
     },
@@ -1293,13 +1336,13 @@ const createStyles = (colors: ThemeColors) =>
     sectionHeading: {
       fontSize: 11,
       fontWeight: "800",
-      letterSpacing: 0.6,
+      letterSpacing: 0.7,
       color: colors.primary,
       marginBottom: 8,
       marginTop: 4,
     },
     label: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: colors.textSecondary,
       marginBottom: 5,
@@ -1340,8 +1383,8 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.md,
     },
     modeCardActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     modeCardText: {
       fontSize: 13,
@@ -1385,7 +1428,7 @@ const createStyles = (colors: ThemeColors) =>
     cancelText: {
       color: colors.textSecondary,
       fontWeight: "600",
-      fontSize: 14,
+      fontSize: 13.5,
     },
     submitBtn: {
       flex: 1.6,
@@ -1400,7 +1443,8 @@ const createStyles = (colors: ThemeColors) =>
     submitBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 14,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
     purposeModalBox: {
       width: "100%",
@@ -1433,7 +1477,7 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.primaryLight,
     },
     optionText: {
-      fontSize: 15,
+      fontSize: 14.5,
       color: colors.text,
     },
     optionTextActive: {

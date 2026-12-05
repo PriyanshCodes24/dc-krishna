@@ -364,8 +364,8 @@ export default function PollsScreen() {
           >
             Society Polls
           </Text>
-          <Text style={styles.subHeaderLabel}>
-            One vote per plot • Real-time results
+          <Text style={styles.subHeaderLabel} numberOfLines={1}>
+            Krishna Vibhag • One Vote Per Plot
           </Text>
         </View>
 
@@ -375,7 +375,9 @@ export default function PollsScreen() {
             onPress={() => setCreateModalVisible(true)}
             activeOpacity={0.85}
           >
-            <Ionicons name="add" size={17} color="#ffffff" />
+            <View style={styles.newPollIconCircle}>
+              <Ionicons name="add" size={15} color={colors.primary} />
+            </View>
             <Text style={styles.newPollBtnText}>New Poll</Text>
           </TouchableOpacity>
         )}
@@ -446,6 +448,7 @@ export default function PollsScreen() {
                 key={tab.key}
                 style={[styles.filterPill, active && styles.filterPillActive]}
                 onPress={() => setFilter(tab.key)}
+                activeOpacity={0.8}
               >
                 <Text
                   style={[
@@ -476,11 +479,13 @@ export default function PollsScreen() {
       >
         {filteredPolls.length === 0 ? (
           <View style={[sharedStyles.card, styles.emptyCard]}>
-            <Ionicons
-              name="bar-chart-outline"
-              size={34}
-              color={colors.muted}
-            />
+            <View style={styles.emptyIconCircle}>
+              <Ionicons
+                name="bar-chart-outline"
+                size={28}
+                color={colors.primary}
+              />
+            </View>
             <Text style={styles.emptyTitle}>No polls found</Text>
             <Text style={styles.emptySub}>
               {filter !== "ALL"
@@ -672,6 +677,7 @@ export default function PollsScreen() {
                       style={styles.adminCloseBtn}
                       disabled={togglingPollId === item._id}
                       onPress={() => handleToggleClose(item._id)}
+                      activeOpacity={0.85}
                     >
                       <Ionicons
                         name={
@@ -694,6 +700,7 @@ export default function PollsScreen() {
                     <TouchableOpacity
                       style={styles.adminDeleteBtn}
                       onPress={() => handleDeletePoll(item)}
+                      activeOpacity={0.85}
                     >
                       <Ionicons
                         name="trash-outline"
@@ -876,29 +883,31 @@ const createStyles = (colors: ThemeColors) =>
     },
     loadingText: {
       marginTop: spacing.md,
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: "600",
-      color: colors.text,
+      color: colors.textSecondary,
     },
     headerRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      gap: 14,
+      gap: 10,
       marginTop: spacing.md,
       marginBottom: spacing.md,
     },
     titleGroup: {
       flex: 1,
-      flexShrink: 1,
+      minWidth: 0,
     },
     header: {
-      fontSize: 20,
-      fontWeight: "700",
+      fontSize: 22,
+      fontWeight: "800",
       color: colors.text,
+      letterSpacing: -0.35,
     },
     subHeaderLabel: {
-      fontSize: 12,
+      fontSize: 12.5,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 2,
     },
@@ -906,16 +915,31 @@ const createStyles = (colors: ThemeColors) =>
       flexShrink: 0,
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
+      gap: 6,
       backgroundColor: colors.primary,
-      paddingHorizontal: 13,
+      paddingLeft: 8,
+      paddingRight: 14,
       paddingVertical: 8,
-      borderRadius: radius.md,
+      borderRadius: radius.full,
+      elevation: 2,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.22,
+      shadowRadius: 4,
+    },
+    newPollIconCircle: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: "#ffffff",
+      alignItems: "center",
+      justifyContent: "center",
     },
     newPollBtnText: {
       color: "#ffffff",
       fontWeight: "700",
       fontSize: 13,
+      letterSpacing: 0.15,
     },
     summaryStrip: {
       flexDirection: "row",
@@ -943,12 +967,12 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
     },
     summaryLabel: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "600",
       color: colors.muted,
     },
     summaryValue: {
-      fontSize: 15,
+      fontSize: 15.5,
       fontWeight: "800",
       color: colors.text,
     },
@@ -997,7 +1021,7 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 6,
+      paddingVertical: 7,
       borderRadius: radius.full,
     },
     filterPillActive: {
@@ -1011,22 +1035,33 @@ const createStyles = (colors: ThemeColors) =>
     },
     filterPillTextActive: {
       color: "#ffffff",
+      fontWeight: "700",
     },
     emptyCard: {
       alignItems: "center",
       paddingVertical: spacing.xl,
     },
+    emptyIconCircle: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     emptyTitle: {
       fontSize: 16,
       fontWeight: "700",
       color: colors.text,
-      marginTop: spacing.sm,
+      marginTop: spacing.md,
     },
     emptySub: {
-      fontSize: 13,
+      fontSize: 13.5,
       color: colors.muted,
       marginTop: 4,
       textAlign: "center",
+      lineHeight: 19,
+      paddingHorizontal: spacing.md,
     },
     cardHeader: {
       flexDirection: "row",
@@ -1059,8 +1094,9 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.inputBg,
     },
     statusText: {
-      fontSize: 11,
+      fontSize: 10.5,
       fontWeight: "800",
+      letterSpacing: 0.35,
     },
     statusTextOpen: {
       color: colors.success,
@@ -1083,21 +1119,23 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.sm,
     },
     totalVotes: {
-      fontSize: 12,
-      fontWeight: "700",
+      fontSize: 11.5,
+      fontWeight: "800",
       color: colors.primary,
+      letterSpacing: 0.15,
     },
     questionText: {
-      fontSize: 17,
+      fontSize: 16.5,
       fontWeight: "700",
       color: colors.text,
-      lineHeight: 23,
+      letterSpacing: -0.15,
+      lineHeight: 22,
     },
     descText: {
-      fontSize: 13,
+      fontSize: 14,
       color: colors.textSecondary,
       marginTop: 4,
-      lineHeight: 19,
+      lineHeight: 21,
     },
     optionsList: {
       marginTop: spacing.md,
@@ -1139,7 +1177,7 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
     },
     optionLabel: {
-      fontSize: 15,
+      fontSize: 14.5,
       fontWeight: "600",
       color: colors.text,
     },
@@ -1148,7 +1186,7 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
     },
     myPlotTag: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "700",
       color: colors.success,
       marginTop: 2,
@@ -1162,12 +1200,12 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
     },
     voteCountSub: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "600",
       color: colors.muted,
     },
     tapHint: {
-      fontSize: 11,
+      fontSize: 12,
       color: colors.muted,
       marginTop: 10,
       textAlign: "center",
@@ -1187,14 +1225,14 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       justifyContent: "center",
       gap: 5,
-      paddingVertical: 8,
+      paddingVertical: 9,
       borderRadius: radius.md,
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
     },
     adminCloseText: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: "700",
       color: colors.textSecondary,
     },
@@ -1203,13 +1241,13 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       justifyContent: "center",
       gap: 4,
-      paddingVertical: 8,
+      paddingVertical: 9,
       paddingHorizontal: 14,
       borderRadius: radius.md,
       backgroundColor: colors.dangerLight,
     },
     adminDeleteText: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: "700",
       color: colors.danger,
     },
@@ -1261,9 +1299,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
     },
     modalSubtitle: {
       fontSize: 12,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 1,
     },
@@ -1282,13 +1322,13 @@ const createStyles = (colors: ThemeColors) =>
     sectionHeading: {
       fontSize: 11,
       fontWeight: "800",
-      letterSpacing: 0.6,
+      letterSpacing: 0.7,
       color: colors.primary,
       marginBottom: 8,
       marginTop: 4,
     },
     label: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: colors.textSecondary,
       marginBottom: 5,
@@ -1311,7 +1351,7 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.sm,
     },
     presetChipText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "700",
       color: colors.primary,
     },
@@ -1334,7 +1374,7 @@ const createStyles = (colors: ThemeColors) =>
     addOptText: {
       color: colors.primary,
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
     },
     modalFooter: {
       flexDirection: "row",
@@ -1357,7 +1397,7 @@ const createStyles = (colors: ThemeColors) =>
     cancelText: {
       color: colors.textSecondary,
       fontWeight: "600",
-      fontSize: 14,
+      fontSize: 13.5,
     },
     submitBtn: {
       flex: 1.6,
@@ -1372,6 +1412,7 @@ const createStyles = (colors: ThemeColors) =>
     submitBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 14,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
   });

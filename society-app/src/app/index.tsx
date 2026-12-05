@@ -338,24 +338,36 @@ export default function PlotDirectoryScreen() {
       style={sharedStyles.screenContainer}
       edges={["left", "right"]}
     >
+      {/* Top Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
-          <Text style={styles.header}>Plot Directory</Text>
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>
-              {filteredPlots.length}
-              {filteredPlots.length !== plots.length ? `/${plots.length}` : ""}
+          <View style={styles.titleInline}>
+            <Text style={styles.header} numberOfLines={1}>
+              Plot Directory
             </Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>
+                {filteredPlots.length}
+                {filteredPlots.length !== plots.length
+                  ? `/${plots.length}`
+                  : ""}
+              </Text>
+            </View>
           </View>
+          <Text style={styles.subHeaderLabel} numberOfLines={1}>
+            Krishna Vibhag • Resident Directory
+          </Text>
         </View>
 
         {isAdmin && (
           <TouchableOpacity
             style={styles.addBtn}
             onPress={openAddModal}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
-            <Ionicons name="add" size={16} color="#ffffff" />
+            <View style={styles.addIconCircle}>
+              <Ionicons name="add" size={15} color={colors.primary} />
+            </View>
             <Text style={styles.addBtnText}>Add Plot</Text>
           </TouchableOpacity>
         )}
@@ -389,33 +401,42 @@ export default function PlotDirectoryScreen() {
       </View>
 
       {/* Occupancy Status Filter Pills */}
-      <View style={styles.filterRow}>
-        {(
-          [
-            { key: "ALL", label: "All Plots" },
-            { key: "OCCUPIED", label: "Occupied" },
-            { key: "OPEN", label: "Open Plots" },
-          ] as const
-        ).map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <TouchableOpacity
-              key={item.key}
-              style={[styles.pill, active && styles.pillActive]}
-              onPress={() => setStatusFilter(item.key)}
-            >
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.filterContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
+          {(
+            [
+              { key: "ALL", label: "All Plots" },
+              { key: "OCCUPIED", label: "Occupied" },
+              { key: "OPEN", label: "Open Plots" },
+            ] as const
+          ).map((item) => {
+            const active = statusFilter === item.key;
+            return (
+              <TouchableOpacity
+                key={item.key}
+                style={[styles.pill, active && styles.pillActive]}
+                onPress={() => setStatusFilter(item.key)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[styles.pillText, active && styles.pillTextActive]}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <FlatList
         data={filteredPlots}
         keyExtractor={(item) => item._id}
-        contentContainerStyle={{ paddingBottom: 30 }}
+        contentContainerStyle={{ paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -427,13 +448,19 @@ export default function PlotDirectoryScreen() {
         }
         ListEmptyComponent={
           <View style={[sharedStyles.card, styles.emptyCard]}>
-            <Ionicons name="home-outline" size={32} color={colors.muted} />
+            <View style={styles.emptyIconCircle}>
+              <Ionicons name="home-outline" size={28} color={colors.primary} />
+            </View>
             <Text style={styles.emptyTitle}>No matching plots found</Text>
             <Text style={styles.emptySub}>
-              Try clearing your search or switching status filters.
+              Try clearing your search or switching status filters above.
             </Text>
             {hasActiveFilters && (
-              <TouchableOpacity style={styles.resetBtn} onPress={resetFilters}>
+              <TouchableOpacity
+                style={styles.resetBtn}
+                onPress={resetFilters}
+                activeOpacity={0.85}
+              >
                 <Text style={styles.resetBtnText}>Reset Filters</Text>
               </TouchableOpacity>
             )}
@@ -441,6 +468,7 @@ export default function PlotDirectoryScreen() {
         }
         renderItem={({ item }) => {
           const isOpenPlot = item.plotStatus === "Open Plot";
+          const isVacant = item.plotStatus === "Vacant House";
           const isTenant =
             item.plotStatus === "Occupied - Tenant" &&
             Boolean(item.tenant?.phone);
@@ -453,15 +481,29 @@ export default function PlotDirectoryScreen() {
           return (
             <View style={sharedStyles.card}>
               <View style={styles.cardTop}>
-                <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
+                <View style={styles.plotPill}>
+                  <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
+                </View>
 
                 <View
                   style={[
                     styles.statusBadge,
-                    isOpenPlot ? styles.openBadge : styles.occBadge,
+                    isOpenPlot || isVacant ? styles.openBadge : styles.occBadge,
                   ]}
                 >
-                  <Text style={styles.statusText}>{item.plotStatus}</Text>
+                  <Text
+                    style={[
+                      styles.statusText,
+                      {
+                        color:
+                          isOpenPlot || isVacant
+                            ? colors.warning
+                            : colors.success,
+                      },
+                    ]}
+                  >
+                    {item.plotStatus}
+                  </Text>
                 </View>
               </View>
 
@@ -489,7 +531,7 @@ export default function PlotDirectoryScreen() {
                   <View style={styles.actionRow}>
                     <TouchableOpacity
                       style={styles.callBtn}
-                      activeOpacity={0.8}
+                      activeOpacity={0.85}
                       onPress={() => Linking.openURL(`tel:${contactPhone}`)}
                     >
                       <Ionicons name="call" size={15} color="#ffffff" />
@@ -498,7 +540,7 @@ export default function PlotDirectoryScreen() {
 
                     <TouchableOpacity
                       style={styles.waBtn}
-                      activeOpacity={0.8}
+                      activeOpacity={0.85}
                       onPress={() =>
                         Linking.openURL(
                           `https://wa.me/91${contactPhone.replace(/\D/g, "")}`,
@@ -531,7 +573,7 @@ export default function PlotDirectoryScreen() {
                 <View style={styles.adminActionRow}>
                   <TouchableOpacity
                     style={styles.editBtn}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                     onPress={() => openEditModal(item)}
                   >
                     <Ionicons
@@ -544,7 +586,7 @@ export default function PlotDirectoryScreen() {
 
                   <TouchableOpacity
                     style={styles.deleteBtn}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                     onPress={() => handleDeletePlot(item)}
                   >
                     <Ionicons
@@ -735,49 +777,77 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: 10,
       marginTop: spacing.md,
-      marginBottom: spacing.sm,
+      marginBottom: spacing.md,
     },
     titleGroup: {
+      flex: 1,
+      minWidth: 0,
+    },
+    titleInline: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
     },
     header: {
-      fontSize: 21,
-      fontWeight: "700",
+      fontSize: 22,
+      fontWeight: "800",
       color: colors.text,
+      letterSpacing: -0.35,
+    },
+    subHeaderLabel: {
+      fontSize: 12.5,
+      fontWeight: "500",
+      color: colors.muted,
+      marginTop: 2,
     },
     countBadge: {
       backgroundColor: colors.primaryLight,
-      paddingHorizontal: 9,
+      paddingHorizontal: 8,
       paddingVertical: 2,
       borderRadius: radius.full,
     },
     countBadgeText: {
-      fontSize: 12,
-      fontWeight: "700",
+      fontSize: 11.5,
+      fontWeight: "800",
       color: colors.primary,
     },
     label: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: colors.textSecondary,
       marginBottom: 5,
     },
     addBtn: {
+      flexShrink: 0,
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      backgroundColor: colors.accent,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: radius.md,
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingLeft: 8,
+      paddingRight: 14,
+      paddingVertical: 8,
+      borderRadius: radius.full,
+      elevation: 2,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.22,
+      shadowRadius: 4,
+    },
+    addIconCircle: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: "#ffffff",
+      alignItems: "center",
+      justifyContent: "center",
     },
     addBtnText: {
       color: "#ffffff",
-      fontWeight: "600",
+      fontWeight: "700",
       fontSize: 13,
+      letterSpacing: 0.15,
     },
     searchWrapper: {
       flexDirection: "row",
@@ -795,23 +865,25 @@ const createStyles = (colors: ThemeColors) =>
     searchInput: {
       flex: 1,
       paddingVertical: 10,
-      fontSize: 15,
+      fontSize: 14,
       color: colors.text,
     },
     clearBtn: {
       paddingLeft: 6,
     },
-    filterRow: {
+    filterContainer: {
+      marginBottom: spacing.md,
+    },
+    filterScroll: {
       flexDirection: "row",
       gap: spacing.sm,
-      marginBottom: spacing.md,
     },
     pill: {
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 6,
+      paddingVertical: 7,
       borderRadius: radius.full,
     },
     pillActive: {
@@ -825,20 +897,28 @@ const createStyles = (colors: ThemeColors) =>
     },
     pillTextActive: {
       color: "#ffffff",
+      fontWeight: "700",
     },
     cardTop: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 6,
+      marginBottom: 8,
+    },
+    plotPill: {
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
     },
     plotBadge: {
-      fontSize: 17,
+      fontSize: 12,
       fontWeight: "800",
       color: colors.primary,
+      letterSpacing: 0.2,
     },
     statusBadge: {
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: radius.sm,
     },
@@ -851,15 +931,16 @@ const createStyles = (colors: ThemeColors) =>
     statusText: {
       fontSize: 11,
       fontWeight: "700",
-      color: colors.text,
+      letterSpacing: 0.15,
     },
     name: {
-      fontSize: 16,
+      fontSize: 16.5,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.15,
     },
     subText: {
-      fontSize: 13,
+      fontSize: 13.5,
       color: colors.textSecondary,
       marginTop: 2,
     },
@@ -867,7 +948,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-      marginTop: 4,
+      marginTop: 6,
     },
     phoneText: {
       fontSize: 13,
@@ -883,8 +964,8 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
       flexDirection: "row",
       gap: 6,
-      backgroundColor: colors.accent,
-      paddingVertical: 9,
+      backgroundColor: colors.primary,
+      paddingVertical: 10,
       borderRadius: radius.md,
       alignItems: "center",
       justifyContent: "center",
@@ -894,7 +975,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       gap: 6,
       backgroundColor: colors.success,
-      paddingVertical: 9,
+      paddingVertical: 10,
       borderRadius: radius.md,
       alignItems: "center",
       justifyContent: "center",
@@ -902,7 +983,8 @@ const createStyles = (colors: ThemeColors) =>
     actionText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
     adminActionRow: {
       flexDirection: "row",
@@ -917,7 +999,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       gap: 5,
       backgroundColor: colors.primaryLight,
-      paddingVertical: 8,
+      paddingVertical: 9,
       borderRadius: radius.md,
       alignItems: "center",
       justifyContent: "center",
@@ -925,14 +1007,14 @@ const createStyles = (colors: ThemeColors) =>
     editBtnText: {
       color: colors.primary,
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
     },
     deleteBtn: {
       flex: 1,
       flexDirection: "row",
       gap: 5,
       backgroundColor: colors.dangerLight,
-      paddingVertical: 8,
+      paddingVertical: 9,
       borderRadius: radius.md,
       alignItems: "center",
       justifyContent: "center",
@@ -940,35 +1022,45 @@ const createStyles = (colors: ThemeColors) =>
     deleteBtnText: {
       color: colors.danger,
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
     },
     emptyCard: {
       alignItems: "center",
       paddingVertical: spacing.xl,
     },
+    emptyIconCircle: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     emptyTitle: {
       fontSize: 16,
       fontWeight: "700",
       color: colors.text,
-      marginTop: spacing.sm,
+      marginTop: spacing.md,
     },
     emptySub: {
-      fontSize: 13,
+      fontSize: 13.5,
       color: colors.muted,
       marginTop: 4,
       textAlign: "center",
+      lineHeight: 19,
+      paddingHorizontal: spacing.md,
     },
     resetBtn: {
       marginTop: spacing.md,
       backgroundColor: colors.primaryLight,
       paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: radius.md,
+      paddingVertical: 9,
+      borderRadius: radius.full,
     },
     resetBtnText: {
       color: colors.primary,
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
     },
     modalOverlay: {
       flex: 1,
@@ -1019,9 +1111,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
     },
     modalSubtitle: {
       fontSize: 12,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 1,
     },
@@ -1040,7 +1134,7 @@ const createStyles = (colors: ThemeColors) =>
     sectionHeading: {
       fontSize: 11,
       fontWeight: "800",
-      letterSpacing: 0.6,
+      letterSpacing: 0.7,
       color: colors.primary,
       marginBottom: 8,
       marginTop: 4,
@@ -1064,12 +1158,12 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.md,
     },
     statusCardActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     statusCardText: {
       flex: 1,
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: colors.textSecondary,
     },
@@ -1105,13 +1199,13 @@ const createStyles = (colors: ThemeColors) =>
     cancelText: {
       color: colors.textSecondary,
       fontWeight: "600",
-      fontSize: 14,
+      fontSize: 13.5,
     },
     saveBtn: {
       flex: 1.5,
       flexDirection: "row",
       gap: 6,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.primary,
       paddingVertical: 11,
       borderRadius: radius.md,
       alignItems: "center",
@@ -1120,7 +1214,8 @@ const createStyles = (colors: ThemeColors) =>
     saveBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 14,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
     center: {
       flex: 1,
@@ -1131,7 +1226,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     loadingTitle: {
       marginTop: spacing.md,
-      fontSize: 16,
+      fontSize: 15,
       fontWeight: "600",
       color: colors.text,
     },
@@ -1140,5 +1235,6 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13,
       color: colors.muted,
       textAlign: "center",
+      lineHeight: 18,
     },
   });

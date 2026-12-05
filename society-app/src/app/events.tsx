@@ -257,10 +257,17 @@ export default function EventsScreen() {
       {/* Top Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
-          <Text style={styles.header}>Meetings & Invites</Text>
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{filteredEvents.length}</Text>
+          <View style={styles.titleInline}>
+            <Text style={styles.header} numberOfLines={1}>
+              Meetings & Invites
+            </Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>{filteredEvents.length}</Text>
+            </View>
           </View>
+          <Text style={styles.subHeaderLabel} numberOfLines={1}>
+            Krishna Vibhag • Notices & Gatherings
+          </Text>
         </View>
 
         {isAdmin && (
@@ -269,7 +276,9 @@ export default function EventsScreen() {
             onPress={() => setModalVisible(true)}
             activeOpacity={0.85}
           >
-            <Ionicons name="add" size={16} color="#ffffff" />
+            <View style={styles.createIconCircle}>
+              <Ionicons name="add" size={15} color={colors.primary} />
+            </View>
             <Text style={styles.createBtnText}>New Invite</Text>
           </TouchableOpacity>
         )}
@@ -296,6 +305,7 @@ export default function EventsScreen() {
                 key={tab.key}
                 style={[styles.filterPill, active && styles.filterPillActive]}
                 onPress={() => setFilter(tab.key)}
+                activeOpacity={0.8}
               >
                 <Text
                   style={[
@@ -327,7 +337,13 @@ export default function EventsScreen() {
         }
         ListEmptyComponent={
           <View style={[sharedStyles.card, styles.emptyCard]}>
-            <Ionicons name="calendar-outline" size={34} color={colors.muted} />
+            <View style={styles.emptyIconCircle}>
+              <Ionicons
+                name="calendar-outline"
+                size={28}
+                color={colors.primary}
+              />
+            </View>
             <Text style={styles.emptyTitle}>No invites found</Text>
             <Text style={styles.emptySub}>
               {filter === "ALL"
@@ -487,7 +503,7 @@ export default function EventsScreen() {
                     styles.rsvpBtn,
                     isAttending && styles.rsvpBtnActive,
                   ]}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                   disabled={rsvpingId === item._id}
                   onPress={() => handleRsvp(item._id)}
                 >
@@ -508,11 +524,10 @@ export default function EventsScreen() {
                         color={isAttending ? "#ffffff" : colors.primary}
                       />
                       <Text
-                        style={{
-                          color: isAttending ? "#ffffff" : colors.primary,
-                          fontWeight: "700",
-                          fontSize: 13,
-                        }}
+                        style={[
+                          styles.rsvpText,
+                          { color: isAttending ? "#ffffff" : colors.primary },
+                        ]}
                       >
                         {isAttending
                           ? `Attending (${residentPlotNo})`
@@ -524,7 +539,7 @@ export default function EventsScreen() {
 
                 <TouchableOpacity
                   style={styles.remindBtn}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                   onPress={() =>
                     scheduleEventReminder(
                       item.title,
@@ -653,7 +668,7 @@ export default function EventsScreen() {
                 value={description}
                 onChangeText={setDescription}
                 multiline
-                style={{ minHeight: 72, textAlignVertical: "top" }}
+                style={{ minHeight: 76, textAlignVertical: "top" }}
               />
 
               <Text style={styles.label}>Venue *</Text>
@@ -786,51 +801,79 @@ const createStyles = (colors: ThemeColors) =>
     },
     loadingText: {
       marginTop: spacing.md,
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: "600",
-      color: colors.text,
+      color: colors.textSecondary,
     },
     headerRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: 10,
       marginTop: spacing.md,
-      marginBottom: spacing.sm,
+      marginBottom: spacing.md,
     },
     titleGroup: {
+      flex: 1,
+      minWidth: 0,
+    },
+    titleInline: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
     },
     header: {
-      fontSize: 21,
-      fontWeight: "700",
+      fontSize: 22,
+      fontWeight: "800",
       color: colors.text,
+      letterSpacing: -0.35,
+    },
+    subHeaderLabel: {
+      fontSize: 12.5,
+      fontWeight: "500",
+      color: colors.muted,
+      marginTop: 2,
     },
     countBadge: {
       backgroundColor: colors.primaryLight,
-      paddingHorizontal: 9,
+      paddingHorizontal: 8,
       paddingVertical: 2,
       borderRadius: radius.full,
     },
     countBadgeText: {
-      fontSize: 12,
-      fontWeight: "700",
+      fontSize: 11.5,
+      fontWeight: "800",
       color: colors.primary,
     },
     createBtn: {
+      flexShrink: 0,
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      backgroundColor: colors.accent,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: radius.md,
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingLeft: 8,
+      paddingRight: 14,
+      paddingVertical: 8,
+      borderRadius: radius.full,
+      elevation: 2,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.22,
+      shadowRadius: 4,
+    },
+    createIconCircle: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: "#ffffff",
+      alignItems: "center",
+      justifyContent: "center",
     },
     createBtnText: {
       color: "#ffffff",
       fontWeight: "700",
       fontSize: 13,
+      letterSpacing: 0.15,
     },
     filterContainer: {
       marginBottom: spacing.md,
@@ -844,7 +887,7 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 14,
-      paddingVertical: 6,
+      paddingVertical: 7,
       borderRadius: radius.full,
     },
     filterPillActive: {
@@ -858,22 +901,33 @@ const createStyles = (colors: ThemeColors) =>
     },
     filterPillTextActive: {
       color: "#ffffff",
+      fontWeight: "700",
     },
     emptyCard: {
       alignItems: "center",
       paddingVertical: spacing.xl,
     },
+    emptyIconCircle: {
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     emptyTitle: {
       fontSize: 16,
       fontWeight: "700",
       color: colors.text,
-      marginTop: spacing.sm,
+      marginTop: spacing.md,
     },
     emptySub: {
-      fontSize: 13,
+      fontSize: 13.5,
       color: colors.muted,
       marginTop: 4,
       textAlign: "center",
+      lineHeight: 19,
+      paddingHorizontal: spacing.md,
     },
     pastCard: {
       opacity: 0.85,
@@ -908,7 +962,7 @@ const createStyles = (colors: ThemeColors) =>
     dateBoxMonth: {
       fontSize: 10,
       fontWeight: "800",
-      letterSpacing: 0.5,
+      letterSpacing: 0.6,
       marginTop: 1,
     },
     meetingAccentText: {
@@ -931,7 +985,7 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       gap: 4,
       paddingHorizontal: 8,
-      paddingVertical: 2,
+      paddingVertical: 2.5,
       borderRadius: radius.sm,
     },
     meetingBadge: {
@@ -943,6 +997,7 @@ const createStyles = (colors: ThemeColors) =>
     typeBadgeText: {
       fontSize: 11,
       fontWeight: "700",
+      letterSpacing: 0.2,
     },
     timeText: {
       fontSize: 12,
@@ -951,19 +1006,21 @@ const createStyles = (colors: ThemeColors) =>
     },
     pastBadge: {
       backgroundColor: colors.border,
-      paddingHorizontal: 6,
-      paddingVertical: 1,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
       borderRadius: radius.sm,
     },
     pastBadgeText: {
-      fontSize: 10,
+      fontSize: 10.5,
       fontWeight: "700",
       color: colors.textSecondary,
     },
     eventTitle: {
-      fontSize: 17,
+      fontSize: 16.5,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.15,
+      lineHeight: 22,
     },
     venueRow: {
       flexDirection: "row",
@@ -978,7 +1035,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     desc: {
       fontSize: 14,
-      lineHeight: 20,
+      lineHeight: 21,
       color: colors.textSecondary,
     },
     attendingBox: {
@@ -1013,7 +1070,7 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.success,
     },
     plotChipText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "700",
       color: colors.success,
     },
@@ -1021,7 +1078,7 @@ const createStyles = (colors: ThemeColors) =>
       color: "#ffffff",
     },
     noneYetText: {
-      fontSize: 12,
+      fontSize: 12.5,
       color: colors.muted,
       fontStyle: "italic",
     },
@@ -1031,12 +1088,12 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: spacing.md,
     },
     rsvpBtn: {
-      flex: 1.2,
+      flex: 1.25,
       flexDirection: "row",
       gap: 6,
       borderWidth: 1,
       borderColor: colors.primary,
-      paddingVertical: 9,
+      paddingVertical: 10,
       borderRadius: radius.md,
       alignItems: "center",
       justifyContent: "center",
@@ -1044,12 +1101,17 @@ const createStyles = (colors: ThemeColors) =>
     rsvpBtnActive: {
       backgroundColor: colors.primary,
     },
+    rsvpText: {
+      fontWeight: "700",
+      fontSize: 13.5,
+      letterSpacing: 0.15,
+    },
     remindBtn: {
       flex: 1,
       flexDirection: "row",
       gap: 6,
       backgroundColor: colors.warningLight,
-      paddingVertical: 9,
+      paddingVertical: 10,
       borderRadius: radius.md,
       alignItems: "center",
       justifyContent: "center",
@@ -1057,7 +1119,8 @@ const createStyles = (colors: ThemeColors) =>
     remindText: {
       color: colors.warning,
       fontWeight: "700",
-      fontSize: 13,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
     modalOverlay: {
       flex: 1,
@@ -1107,9 +1170,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
     },
     modalSubtitle: {
       fontSize: 12,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 1,
     },
@@ -1128,7 +1193,7 @@ const createStyles = (colors: ThemeColors) =>
     sectionHeading: {
       fontSize: 11,
       fontWeight: "800",
-      letterSpacing: 0.6,
+      letterSpacing: 0.7,
       color: colors.primary,
       marginBottom: 8,
       marginTop: 4,
@@ -1165,7 +1230,7 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "700",
     },
     label: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: colors.textSecondary,
       marginBottom: 5,
@@ -1183,7 +1248,7 @@ const createStyles = (colors: ThemeColors) =>
     venueInput: {
       flex: 1,
       paddingVertical: 11,
-      fontSize: 15,
+      fontSize: 14.5,
       color: colors.text,
     },
     clearVenueBtn: {
@@ -1208,7 +1273,7 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.inputBg,
     },
     pickerText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
       color: colors.text,
     },
@@ -1233,13 +1298,13 @@ const createStyles = (colors: ThemeColors) =>
     cancelText: {
       color: colors.textSecondary,
       fontWeight: "600",
-      fontSize: 14,
+      fontSize: 13.5,
     },
     publishBtn: {
       flex: 1.5,
       flexDirection: "row",
       gap: 6,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.primary,
       paddingVertical: 11,
       borderRadius: radius.md,
       alignItems: "center",
@@ -1248,6 +1313,7 @@ const createStyles = (colors: ThemeColors) =>
     publishBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 14,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
   });

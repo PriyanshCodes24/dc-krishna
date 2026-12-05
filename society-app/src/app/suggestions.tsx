@@ -36,21 +36,13 @@ const CATEGORIES = [
 
 const CATEGORY_META: Record<
   (typeof CATEGORIES)[number],
-  { icon: keyof typeof Ionicons.glyphMap; tint: string; bg: string }
+  { icon: keyof typeof Ionicons.glyphMap; tint: string }
 > = {
-  Water: { icon: "water-outline", tint: "#0284c7", bg: "#e0f2fe" },
-  Streetlight: { icon: "bulb-outline", tint: "#d97706", bg: "#fef3c7" },
-  Cleanliness: { icon: "sparkles-outline", tint: "#059669", bg: "#d1fae5" },
-  Security: {
-    icon: "shield-checkmark-outline",
-    tint: "#4f46e5",
-    bg: "#e0e7ff",
-  },
-  Other: {
-    icon: "chatbox-ellipses-outline",
-    tint: "#64748b",
-    bg: "#f1f5f9",
-  },
+  Water: { icon: "water-outline", tint: "#0ea5e9" },
+  Streetlight: { icon: "bulb-outline", tint: "#f59e0b" },
+  Cleanliness: { icon: "sparkles-outline", tint: "#10b981" },
+  Security: { icon: "shield-checkmark-outline", tint: "#6366f1" },
+  Other: { icon: "chatbox-ellipses-outline", tint: "#64748b" },
 };
 
 const STATUSES = ["Received", "In Progress", "Resolved"] as const;
@@ -446,9 +438,9 @@ export default function SuggestionsScreen() {
     }
     if (status === "In Progress") {
       return {
-        bg: "#fef3c7",
-        fg: "#b45309",
-        dot: "#d97706",
+        bg: colors.warningLight,
+        fg: colors.warning,
+        dot: colors.warning,
       };
     }
     return {
@@ -505,10 +497,10 @@ export default function SuggestionsScreen() {
             </Text>
             <Text style={styles.subHeaderLabel} numberOfLines={1}>
               {isAdmin
-                ? "Krishna Vibhag Committee Desk"
+                ? "Krishna Vibhag • Committee Desk"
                 : residentPlotNo
                   ? `Plot ${residentPlotNo} • Direct to Committee`
-                  : "Krishna Vibhag Resident Desk"}
+                  : "Krishna Vibhag • Resident Desk"}
             </Text>
           </View>
 
@@ -540,7 +532,7 @@ export default function SuggestionsScreen() {
             <View style={styles.lockCircle}>
               <Ionicons
                 name="shield-checkmark-outline"
-                size={32}
+                size={30}
                 color={colors.primary}
               />
             </View>
@@ -573,7 +565,7 @@ export default function SuggestionsScreen() {
                     <Ionicons
                       name="time-outline"
                       size={18}
-                      color="#d97706"
+                      color={colors.warning}
                     />
                   </View>
                   <View>
@@ -749,7 +741,7 @@ export default function SuggestionsScreen() {
                           <View
                             style={[
                               styles.catIconBox,
-                              { backgroundColor: catMeta.bg },
+                              { backgroundColor: `${catMeta.tint}1F` },
                             ]}
                           >
                             <Ionicons
@@ -776,7 +768,7 @@ export default function SuggestionsScreen() {
                             <View style={styles.dateRow}>
                               <Ionicons
                                 name="calendar-outline"
-                                size={11}
+                                size={11.5}
                                 color={colors.muted}
                               />
                               <Text style={styles.dateText}>
@@ -1143,9 +1135,9 @@ const createStyles = (colors: ThemeColors) =>
     },
     loadingText: {
       marginTop: spacing.md,
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: "600",
-      color: colors.text,
+      color: colors.textSecondary,
     },
     headerRow: {
       flexDirection: "row",
@@ -1160,13 +1152,13 @@ const createStyles = (colors: ThemeColors) =>
       minWidth: 0,
     },
     header: {
-      fontSize: 21,
+      fontSize: 22,
       fontWeight: "800",
       color: colors.text,
-      letterSpacing: -0.3,
+      letterSpacing: -0.35,
     },
     subHeaderLabel: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "500",
       color: colors.muted,
       marginTop: 2,
@@ -1178,7 +1170,7 @@ const createStyles = (colors: ThemeColors) =>
       gap: 6,
       backgroundColor: colors.primary,
       paddingLeft: 8,
-      paddingRight: 13,
+      paddingRight: 14,
       paddingVertical: 8,
       borderRadius: radius.full,
       elevation: 2,
@@ -1198,8 +1190,8 @@ const createStyles = (colors: ThemeColors) =>
     newSuggestionBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 12.5,
-      letterSpacing: 0.1,
+      fontSize: 13,
+      letterSpacing: 0.15,
     },
     privacyBanner: {
       flexDirection: "row",
@@ -1235,12 +1227,13 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 18,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
       marginBottom: 6,
     },
     helperText: {
       fontSize: 14,
       color: colors.textSecondary,
-      lineHeight: 20,
+      lineHeight: 21,
       textAlign: "center",
     },
     summaryStrip: {
@@ -1264,17 +1257,17 @@ const createStyles = (colors: ThemeColors) =>
       width: 34,
       height: 34,
       borderRadius: radius.md,
-      backgroundColor: "#fef3c7",
+      backgroundColor: colors.warningLight,
       alignItems: "center",
       justifyContent: "center",
     },
     summaryLabel: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "600",
       color: colors.muted,
     },
     summaryValue: {
-      fontSize: 15,
+      fontSize: 15.5,
       fontWeight: "800",
       color: colors.text,
     },
@@ -1366,7 +1359,7 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: spacing.md,
     },
     emptySub: {
-      fontSize: 13,
+      fontSize: 13.5,
       color: colors.muted,
       marginTop: 4,
       textAlign: "center",
@@ -1384,7 +1377,7 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.primaryLight,
     },
     emptyActionText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "700",
       color: colors.primary,
     },
@@ -1418,19 +1411,21 @@ const createStyles = (colors: ThemeColors) =>
     },
     plotTag: {
       backgroundColor: colors.primaryLight,
-      paddingHorizontal: 7,
-      paddingVertical: 2,
+      paddingHorizontal: 8,
+      paddingVertical: 2.5,
       borderRadius: radius.sm,
     },
     plotTagText: {
       color: colors.primary,
       fontSize: 11.5,
       fontWeight: "800",
+      letterSpacing: 0.2,
     },
     categoryText: {
-      fontSize: 15,
+      fontSize: 16.5,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.15,
     },
     statusBadge: {
       flexDirection: "row",
@@ -1448,7 +1443,7 @@ const createStyles = (colors: ThemeColors) =>
     statusText: {
       fontSize: 10.5,
       fontWeight: "800",
-      letterSpacing: 0.3,
+      letterSpacing: 0.35,
     },
     dateRow: {
       flexDirection: "row",
@@ -1457,12 +1452,12 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: 2,
     },
     dateText: {
-      fontSize: 11.5,
+      fontSize: 12,
       color: colors.muted,
       fontWeight: "500",
     },
     messageText: {
-      fontSize: 14.5,
+      fontSize: 14,
       color: colors.text,
       marginTop: spacing.md,
       lineHeight: 21,
@@ -1488,7 +1483,7 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: 4,
     },
     replyLabel: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "800",
       color: colors.success,
     },
@@ -1522,7 +1517,7 @@ const createStyles = (colors: ThemeColors) =>
     adminSectionLabel: {
       fontSize: 11,
       fontWeight: "800",
-      letterSpacing: 0.5,
+      letterSpacing: 0.7,
       color: colors.muted,
       marginBottom: 6,
     },
@@ -1532,7 +1527,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     statusChoiceBtn: {
       flex: 1,
-      paddingVertical: 8,
+      paddingVertical: 8.5,
       paddingHorizontal: 8,
       borderRadius: radius.md,
       borderWidth: 1,
@@ -1569,7 +1564,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     saveReplyText: {
       color: "#ffffff",
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "700",
     },
     cancelEditBtn: {
@@ -1582,7 +1577,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     cancelEditText: {
       color: colors.textSecondary,
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
     },
     adminDeleteBtn: {
@@ -1595,7 +1590,7 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.dangerLight,
     },
     adminDeleteText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "700",
       color: colors.danger,
     },
@@ -1647,9 +1642,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       fontWeight: "700",
       color: colors.text,
+      letterSpacing: -0.2,
     },
     modalSubtitle: {
       fontSize: 12,
+      fontWeight: "500",
       color: colors.muted,
       marginTop: 1,
     },
@@ -1668,13 +1665,13 @@ const createStyles = (colors: ThemeColors) =>
     sectionHeading: {
       fontSize: 11,
       fontWeight: "800",
-      letterSpacing: 0.6,
+      letterSpacing: 0.7,
       color: colors.primary,
       marginBottom: 8,
       marginTop: 4,
     },
     label: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: colors.textSecondary,
       marginBottom: 5,
@@ -1730,7 +1727,7 @@ const createStyles = (colors: ThemeColors) =>
     cancelText: {
       color: colors.textSecondary,
       fontWeight: "600",
-      fontSize: 14,
+      fontSize: 13.5,
     },
     submitBtn: {
       flex: 1.6,
@@ -1745,6 +1742,7 @@ const createStyles = (colors: ThemeColors) =>
     submitBtnText: {
       color: "#ffffff",
       fontWeight: "700",
-      fontSize: 14,
+      fontSize: 13.5,
+      letterSpacing: 0.15,
     },
   });

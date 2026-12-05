@@ -168,10 +168,20 @@ function AppTabs() {
           sceneStyle: { backgroundColor: colors.background },
           headerStyle: { backgroundColor: colors.card },
           headerShadowVisible: false,
-          headerTitleStyle: { color: colors.text, fontWeight: "700" },
+          headerTitleStyle: {
+            color: colors.text,
+            fontSize: 18,
+            fontWeight: "800",
+            letterSpacing: -0.25,
+          },
           tabBarStyle: {
             backgroundColor: colors.card,
             borderTopColor: colors.border,
+          },
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: "700",
+            letterSpacing: 0.1,
           },
           tabBarActiveTintColor: colors.accent,
           tabBarInactiveTintColor: colors.muted,
@@ -182,7 +192,10 @@ function AppTabs() {
                 accessibilityLabel="Toggle dark or light mode"
                 style={[
                   styles.themeBtn,
-                  { backgroundColor: colors.background },
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
                 ]}
               >
                 <Animated.View style={themeIconStyle}>
@@ -198,16 +211,17 @@ function AppTabs() {
                 onPress={openLoginModal}
                 style={[
                   styles.pillBtn,
-                  { backgroundColor: colors.background },
-                  isResidentLoggedIn && {
-                    borderWidth: 1,
-                    borderColor: colors.accent,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: isResidentLoggedIn
+                      ? colors.accent
+                      : colors.border,
                   },
                 ]}
               >
                 <Ionicons
                   name={isResidentLoggedIn ? "person" : "person-outline"}
-                  size={15}
+                  size={14}
                   color={isResidentLoggedIn ? colors.accent : colors.muted}
                 />
                 <Text
@@ -223,25 +237,33 @@ function AppTabs() {
                 </Text>
               </AnimatedHeaderPill>
 
-              <TouchableOpacity
+              <AnimatedHeaderPill
                 onPress={handleTogglePress}
-                activeOpacity={0.75}
-                style={[styles.pillBtn, { backgroundColor: colors.background }]}
+                style={[
+                  styles.pillBtn,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: isAdmin ? colors.success : colors.border,
+                  },
+                ]}
               >
                 <Ionicons
                   name={isAdmin ? "lock-open" : "lock-closed"}
-                  size={15}
+                  size={14}
                   color={isAdmin ? colors.success : colors.muted}
                 />
                 <Text
                   style={[
                     styles.pillText,
-                    { color: isAdmin ? colors.success : colors.muted },
+                    {
+                      color: isAdmin ? colors.success : colors.muted,
+                      fontWeight: isAdmin ? "700" : "600",
+                    },
                   ]}
                 >
                   {isAdmin ? "Admin" : "PIN"}
                 </Text>
-              </TouchableOpacity>
+              </AnimatedHeaderPill>
             </View>
           ),
         }}
@@ -342,21 +364,57 @@ function AppTabs() {
                 styles.card,
                 {
                   backgroundColor: colors.card,
-                  borderWidth: 1,
                   borderColor: colors.border,
                 },
               ]}
             >
-              <Text style={[styles.title, { color: colors.text }]}>
-                Committee Admin Access
-              </Text>
-              <Text style={[styles.subtitle, { color: colors.muted }]}>
-                Enter the society PIN to add plots, create events, or issue
-                receipts.
+              <View style={styles.modalHeader}>
+                <View style={styles.modalHeaderLeft}>
+                  <View
+                    style={[
+                      styles.modalIconWrap,
+                      { backgroundColor: colors.primaryLight },
+                    ]}
+                  >
+                    <Ionicons
+                      name="shield-checkmark"
+                      size={18}
+                      color={colors.primary}
+                    />
+                  </View>
+                  <View>
+                    <Text style={[styles.title, { color: colors.text }]}>
+                      Committee Admin
+                    </Text>
+                    <Text style={[styles.subtitle, { color: colors.muted }]}>
+                      Krishna Vibhag Management
+                    </Text>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setPinModalVisible(false)}
+                  style={[
+                    styles.closeBtn,
+                    { backgroundColor: colors.background },
+                  ]}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons
+                    name="close"
+                    size={18}
+                    color={colors.textSecondary}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                Enter the society PIN to manage plots, publish invites, issue
+                receipts, or reply to suggestions.
               </Text>
 
               <AppInput
-                placeholder="Enter PIN"
+                placeholder="Enter 4–6 digit PIN"
                 keyboardType="number-pad"
                 secureTextEntry
                 maxLength={6}
@@ -366,7 +424,7 @@ function AppTabs() {
 
               <View style={styles.row}>
                 <TouchableOpacity
-                  style={styles.cancelBtn}
+                  style={[styles.cancelBtn, { borderColor: colors.border }]}
                   onPress={() => setPinModalVisible(false)}
                 >
                   <Text
@@ -376,12 +434,22 @@ function AppTabs() {
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.unlockBtn, { backgroundColor: colors.accent }]}
+                  style={[
+                    styles.unlockBtn,
+                    { backgroundColor: colors.primary },
+                    checking && { opacity: 0.7 },
+                  ]}
                   onPress={handleUnlock}
                   disabled={checking}
+                  activeOpacity={0.85}
                 >
+                  <Ionicons
+                    name="lock-open-outline"
+                    size={16}
+                    color="#ffffff"
+                  />
                   <Text style={styles.unlockText}>
-                    {checking ? "Checking..." : "Unlock"}
+                    {checking ? "Checking..." : "Unlock Admin"}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -446,9 +514,10 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   themeBtn: {
-    width: 28,
-    height: 28,
+    width: 30,
+    height: 30,
     borderRadius: radius.full,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -459,14 +528,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.full,
+    borderWidth: 1,
   },
   pillText: {
     fontSize: 12,
-    fontWeight: "600",
+    letterSpacing: 0.1,
   },
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: "rgba(15, 23, 42, 0.6)",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
@@ -477,39 +547,81 @@ const styles = StyleSheet.create({
   },
   card: {
     width: "100%",
-    maxWidth: 380,
+    maxWidth: 400,
     borderRadius: radius.lg,
-    padding: 20,
+    borderWidth: 1,
+    padding: 18,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  modalHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  modalIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "700",
-    marginBottom: spacing.xs,
+    letterSpacing: -0.2,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: "500",
+    marginTop: 1,
+  },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  helperText: {
+    fontSize: 13.5,
+    lineHeight: 19,
     marginBottom: 14,
   },
   row: {
     flexDirection: "row",
-    justifyContent: "flex-end",
     gap: 10,
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   cancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   cancelText: {
+    fontSize: 13.5,
     fontWeight: "600",
   },
   unlockBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    flex: 1.5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
     borderRadius: radius.md,
   },
   unlockText: {
     color: "#ffffff",
-    fontWeight: "600",
+    fontSize: 13.5,
+    fontWeight: "700",
+    letterSpacing: 0.15,
   },
 });
