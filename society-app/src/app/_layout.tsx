@@ -10,15 +10,100 @@ import {
   KeyboardAvoidingView,
   Platform,
   AppState,
+  Pressable,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import { Ionicons } from "@expo/vector-icons";
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
 import { AppInput } from "../components/AppInput";
 import { PlotLoginModal } from "../components/PlotLoginModal";
 import { spacing, radius } from "../theme";
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function AnimatedHeaderPill({
+  onPress,
+  style,
+  accessibilityLabel,
+  children,
+}: {
+  onPress: () => void;
+  style?: any;
+  accessibilityLabel?: string;
+  children: React.ReactNode;
+}) {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <AnimatedPressable
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+      onPressIn={() => {
+        scale.value = withSpring(0.92, { damping: 15, stiffness: 300 });
+      }}
+      onPressOut={() => {
+        scale.value = withSpring(1, { damping: 14, stiffness: 260 });
+      }}
+      style={[style, animatedStyle]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+function AnimatedTabIcon({
+  focused,
+  activeName,
+  inactiveName,
+  color,
+  size,
+}: {
+  focused: boolean;
+  activeName: keyof typeof Ionicons.glyphMap;
+  inactiveName: keyof typeof Ionicons.glyphMap;
+  color: string;
+  size: number;
+}) {
+  const scale = useSharedValue(focused ? 1.12 : 1);
+  const translateY = useSharedValue(focused ? -2 : 0);
+
+  useEffect(() => {
+    scale.value = withSpring(focused ? 1.12 : 1, {
+      damping: 12,
+      stiffness: 240,
+    });
+    translateY.value = withSpring(focused ? -2 : 0, {
+      damping: 14,
+      stiffness: 240,
+    });
+  }, [focused, scale, translateY]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }, { translateY: translateY.value }],
+  }));
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <Ionicons
+        name={focused ? activeName : inactiveName}
+        size={size}
+        color={color}
+      />
+    </Animated.View>
+  );
+}
 
 function AppTabs() {
   const {
@@ -34,6 +119,19 @@ function AppTabs() {
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [checking, setChecking] = useState(false);
+
+  const themeRotate = useSharedValue(isDark ? 180 : 0);
+
+  useEffect(() => {
+    themeRotate.value = withSpring(isDark ? 180 : 0, {
+      damping: 14,
+      stiffness: 180,
+    });
+  }, [isDark, themeRotate]);
+
+  const themeIconStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${themeRotate.value}deg` }],
+  }));
 
   const handleTogglePress = () => {
     if (isAdmin) {
@@ -66,6 +164,7 @@ function AppTabs() {
       <Tabs
         key={isDark ? "dark" : "light"}
         screenOptions={{
+          animation: "shift",
           sceneStyle: { backgroundColor: colors.background },
           headerStyle: { backgroundColor: colors.card },
           headerShadowVisible: false,
@@ -78,7 +177,7 @@ function AppTabs() {
           tabBarInactiveTintColor: colors.muted,
           headerRight: () => (
             <View style={styles.headerActions}>
-              <TouchableOpacity
+              <AnimatedHeaderPill
                 onPress={toggleTheme}
                 accessibilityLabel="Toggle dark or light mode"
                 style={[
@@ -86,14 +185,16 @@ function AppTabs() {
                   { backgroundColor: colors.background },
                 ]}
               >
-                <Ionicons
-                  name={isDark ? "sunny" : "moon"}
-                  size={15}
-                  color={isDark ? "#fbbf24" : colors.primary}
-                />
-              </TouchableOpacity>
+                <Animated.View style={themeIconStyle}>
+                  <Ionicons
+                    name={isDark ? "sunny" : "moon"}
+                    size={15}
+                    color={isDark ? "#fbbf24" : colors.primary}
+                  />
+                </Animated.View>
+              </AnimatedHeaderPill>
 
-              <TouchableOpacity
+              <AnimatedHeaderPill
                 onPress={openLoginModal}
                 style={[
                   styles.pillBtn,
@@ -120,10 +221,11 @@ function AppTabs() {
                 >
                   {isResidentLoggedIn ? residentPlotNo : "Login"}
                 </Text>
-              </TouchableOpacity>
+              </AnimatedHeaderPill>
 
               <TouchableOpacity
                 onPress={handleTogglePress}
+                activeOpacity={0.75}
                 style={[styles.pillBtn, { backgroundColor: colors.background }]}
               >
                 <Ionicons
@@ -148,11 +250,13 @@ function AppTabs() {
           name="index"
           options={{
             title: "Plots",
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name="home-outline"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <AnimatedTabIcon
+                focused={focused}
+                activeName="home"
+                inactiveName="home-outline"
                 color={color as string}
+                size={size}
               />
             ),
           }}
@@ -161,11 +265,13 @@ function AppTabs() {
           name="events"
           options={{
             title: "Invites",
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name="calendar-outline"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <AnimatedTabIcon
+                focused={focused}
+                activeName="calendar"
+                inactiveName="calendar-outline"
                 color={color as string}
+                size={size}
               />
             ),
           }}
@@ -174,11 +280,13 @@ function AppTabs() {
           name="receipts"
           options={{
             title: "Receipts",
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name="receipt-outline"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <AnimatedTabIcon
+                focused={focused}
+                activeName="receipt"
+                inactiveName="receipt-outline"
                 color={color as string}
+                size={size}
               />
             ),
           }}
@@ -187,11 +295,13 @@ function AppTabs() {
           name="polls"
           options={{
             title: "Polls",
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name="bar-chart-outline"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <AnimatedTabIcon
+                focused={focused}
+                activeName="bar-chart"
+                inactiveName="bar-chart-outline"
                 color={color as string}
+                size={size}
               />
             ),
           }}
@@ -200,11 +310,13 @@ function AppTabs() {
           name="suggestions"
           options={{
             title: "Suggestions",
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name="chatbox-ellipses-outline"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <AnimatedTabIcon
+                focused={focused}
+                activeName="chatbox-ellipses"
+                inactiveName="chatbox-ellipses-outline"
                 color={color as string}
+                size={size}
               />
             ),
           }}
@@ -219,60 +331,63 @@ function AppTabs() {
         animationType="fade"
         onRequestClose={() => setPinModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.card,
-                borderWidth: 1,
-                borderColor: colors.border,
-              },
-            ]}
+        <View style={styles.overlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            style={styles.centeredWrap}
           >
-            <Text style={[styles.title, { color: colors.text }]}>
-              Committee Admin Access
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.muted }]}>
-              Enter the society PIN to add plots, create events, or issue
-              receipts.
-            </Text>
+            <Animated.View
+              entering={FadeIn.duration(160)}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.card,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.title, { color: colors.text }]}>
+                Committee Admin Access
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.muted }]}>
+                Enter the society PIN to add plots, create events, or issue
+                receipts.
+              </Text>
 
-            <AppInput
-              placeholder="Enter PIN"
-              keyboardType="number-pad"
-              secureTextEntry
-              maxLength={6}
-              value={pinInput}
-              onChangeText={setPinInput}
-            />
+              <AppInput
+                placeholder="Enter PIN"
+                keyboardType="number-pad"
+                secureTextEntry
+                maxLength={6}
+                value={pinInput}
+                onChangeText={setPinInput}
+              />
 
-            <View style={styles.row}>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setPinModalVisible(false)}
-              >
-                <Text
-                  style={[styles.cancelText, { color: colors.textSecondary }]}
+              <View style={styles.row}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() => setPinModalVisible(false)}
                 >
-                  Cancel
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.unlockBtn, { backgroundColor: colors.accent }]}
-                onPress={handleUnlock}
-                disabled={checking}
-              >
-                <Text style={styles.unlockText}>
-                  {checking ? "Checking..." : "Unlock"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+                  <Text
+                    style={[styles.cancelText, { color: colors.textSecondary }]}
+                  >
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.unlockBtn, { backgroundColor: colors.accent }]}
+                  onPress={handleUnlock}
+                  disabled={checking}
+                >
+                  <Text style={styles.unlockText}>
+                    {checking ? "Checking..." : "Unlock"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+          </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   );
@@ -355,6 +470,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
+  },
+  centeredWrap: {
+    width: "100%",
+    alignItems: "center",
   },
   card: {
     width: "100%",
