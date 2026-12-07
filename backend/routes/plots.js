@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("crypto");
 const Plot = require("../models/Plot");
 const requireAdmin = require("../middleware/adminAuth");
 const {
@@ -7,6 +8,8 @@ const {
 } = require("../utils/plotHelper");
 
 const router = express.Router();
+
+const generateSetupCode = () => String(crypto.randomInt(100000, 1000000));
 
 const parseVehicles = (raw) => {
   if (Array.isArray(raw)) {
@@ -21,7 +24,6 @@ const parseVehicles = (raw) => {
   return [];
 };
 
-// Get all plots sorted naturally (Admin gets full details; residents do not receive phone numbers)
 // Get all plots sorted naturally (Admin gets full info; residents do not receive phone numbers for Open Plots)
 router.get("/", async (req, res) => {
   try {
@@ -58,7 +60,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-// Add a new Krishna wing plot (Admin only)
+// Add a new Krishna wing plot (Admin only) + auto-generate 6-digit setupCode
 router.post("/", requireAdmin, async (req, res) => {
   try {
     const normalized = normalizePlotNo(req.body.plotNo || "");
@@ -75,6 +77,8 @@ router.post("/", requireAdmin, async (req, res) => {
         .json({ error: `Plot ${normalized} already exists.` });
     }
 
+    const setupCode = generateSetupCode();
+
     const plot = await Plot.create({
       plotNo: normalized,
       plotStatus: req.body.plotStatus || "Occupied - Owner",
@@ -88,9 +92,15 @@ router.post("/", requireAdmin, async (req, res) => {
         phone: req.body.tenant?.phone?.trim() || "",
       },
       vehicles: parseVehicles(req.body.vehicles),
+      setupCode,
+      resetRequested: false,
     });
 
-    res.status(201).json(plot);
+    const responseObj = plot.toObject();
+    delete responseObj.passwordHash;
+    responseObj.setupCode = setupCode;
+
+    res.status(201).json(responseObj);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

@@ -11,6 +11,8 @@ const router = express.Router();
 const TOKEN_SECRET =
   process.env.JWT_SECRET || process.env.ADMIN_PIN || "dc-krishna-secret";
 
+const generateSetupCode = () => String(crypto.randomInt(100000, 1000000));
+
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = crypto.scryptSync(password, salt, 64).toString("hex");
@@ -37,6 +39,20 @@ function signResidentToken(plot) {
     .update(payload)
     .digest("base64url");
   return `${payload}.${sig}`;
+}
+
+function getWhatsAppTarget(plot) {
+  const isTenant =
+    plot.plotStatus === "Occupied - Tenant" &&
+    Boolean(plot.tenant?.phone?.trim());
+  return {
+    phone: isTenant
+      ? plot.tenant.phone.trim()
+      : plot.owner?.phone?.trim() || "",
+    recipientName: isTenant
+      ? plot.tenant?.name?.trim() || plot.owner?.name?.trim() || "Resident"
+      : plot.owner?.name?.trim() || "Resident",
+  };
 }
 
 // Committee Admin PIN check
@@ -71,17 +87,18 @@ router.post("/check-plot", async (req, res) => {
       plotNo: plot.plotNo,
       ownerName: plot.owner.name,
       hasPassword: Boolean(plot.passwordHash),
+      resetRequested: Boolean(plot.resetRequested),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Step 2A: First-time password setup (verifies last 4 digits of owner/tenant phone)
+// Step 2A: First-time password setup (verifies 6-digit Committee Setup Code)
 router.post("/setup-password", async (req, res) => {
   try {
     const plotNo = normalizePlotNo(req.body?.plotNo);
-    const phoneLast4 = String(req.body?.phoneLast4 || "").replace(/\D/g, "");
+    const setupCode = String(req.body?.setupCode || "").replace(/\D/g, "");
     const password = String(req.body?.password || "").trim();
 
     if (password.length < 4) {
@@ -90,7 +107,9 @@ router.post("/setup-password", async (req, res) => {
         .json({ error: "Password must be at least 4 characters." });
     }
 
-    const plot = await Plot.findOne({ plotNo }).select("+passwordHash");
+    const plot = await Plot.findOne({ plotNo }).select(
+      "+passwordHash +setupCode",
+    );
     if (!plot) return res.status(404).json({ error: "Plot not found." });
     if (plot.passwordHash) {
       return res
@@ -98,20 +117,23 @@ router.post("/setup-password", async (req, res) => {
         .json({ error: "Password already set. Please log in." });
     }
 
-    const ownerDigits = String(plot.owner?.phone || "").replace(/\D/g, "");
-    const tenantDigits = String(plot.tenant?.phone || "").replace(/\D/g, "");
-    const matchesPhone =
-      phoneLast4.length === 4 &&
-      (ownerDigits.endsWith(phoneLast4) || tenantDigits.endsWith(phoneLast4));
-
-    if (!matchesPhone) {
+    if (!plot.setupCode) {
       return res.status(401).json({
         error:
-          "Last 4 digits do not match the registered mobile number for this plot.",
+          "No active setup code for this plot. Ask a Committee Admin to send your WhatsApp code.",
+      });
+    }
+
+    if (setupCode.length !== 6 || setupCode !== plot.setupCode) {
+      return res.status(401).json({
+        error:
+          "Invalid 6-digit setup code. Check the WhatsApp message from the committee.",
       });
     }
 
     plot.passwordHash = hashPassword(password);
+    plot.setupCode = null;
+    plot.resetRequested = false;
     await plot.save();
 
     const token = signResidentToken(plot);
@@ -159,17 +181,81 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// Admin helper: reset a resident's forgotten password
-router.post("/reset-plot-password", requireAdmin, async (req, res) => {
+// Resident helper: request password / mobile number reset from Committee Admins
+router.post("/request-reset", async (req, res) => {
   try {
     const plotNo = normalizePlotNo(req.body?.plotNo);
+    if (!isValidKrishnaFormat(plotNo)) {
+      return res.status(400).json({ error: "Invalid plot number." });
+    }
+
     const plot = await Plot.findOneAndUpdate(
       { plotNo },
-      { $set: { passwordHash: null } },
+      { $set: { resetRequested: true } },
       { new: true },
     );
     if (!plot) return res.status(404).json({ error: "Plot not found." });
-    res.json({ message: `Password reset for ${plotNo}` });
+
+    res.json({
+      message: `Reset request sent for Plot ${plotNo}. A Committee Admin will send your new code on WhatsApp shortly.`,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin helper: generate/re-issue a 6-digit setup code (for existing unclaimed plots)
+router.post("/generate-setup-code", requireAdmin, async (req, res) => {
+  try {
+    const plotNo = normalizePlotNo(req.body?.plotNo);
+    const setupCode = generateSetupCode();
+
+    const plot = await Plot.findOneAndUpdate(
+      { plotNo },
+      { $set: { setupCode, resetRequested: false } },
+      { new: true },
+    );
+    if (!plot) return res.status(404).json({ error: "Plot not found." });
+
+    const { phone, recipientName } = getWhatsAppTarget(plot);
+    res.json({
+      plotNo: plot.plotNo,
+      recipientName,
+      phone,
+      setupCode,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin helper: reset a resident's forgotten password & issue a fresh 6-digit setup code
+router.post("/reset-plot-password", requireAdmin, async (req, res) => {
+  try {
+    const plotNo = normalizePlotNo(req.body?.plotNo);
+    const setupCode = generateSetupCode();
+
+    const plot = await Plot.findOneAndUpdate(
+      { plotNo },
+      {
+        $set: {
+          passwordHash: null,
+          setupCode,
+          resetRequested: false,
+        },
+      },
+      { new: true },
+    );
+    if (!plot) return res.status(404).json({ error: "Plot not found." });
+
+    const { phone, recipientName } = getWhatsAppTarget(plot);
+    res.json({
+      message: `Password reset for ${plotNo}`,
+      plotNo: plot.plotNo,
+      recipientName,
+      phone,
+      setupCode,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

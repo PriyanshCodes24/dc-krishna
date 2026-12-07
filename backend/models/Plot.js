@@ -41,6 +41,17 @@ const plotSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+
+    setupCode: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    resetRequested: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
