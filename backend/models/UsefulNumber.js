@@ -10,7 +10,7 @@ const usefulNumberSchema = new mongoose.Schema(
     role: {
       type: String,
       required: true,
-      trim: true, // e.g. "Plumber", "Electrician", "Security Gate", "Ambulance"
+      trim: true,
     },
     category: {
       type: String,
@@ -25,7 +25,7 @@ const usefulNumberSchema = new mongoose.Schema(
     notes: {
       type: String,
       default: "",
-      trim: true, // e.g. "Available 24x7" or "Morning 8 AM – 11 AM"
+      trim: true,
     },
   },
   { timestamps: true },
