@@ -1,8 +1,9 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   Modal,
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -13,7 +14,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { PlotCheckResult, useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import { AppInput } from "./AppInput";
+import { AppInput, AppInputRef } from "./AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
 
 export function PlotLoginModal() {
@@ -44,6 +45,10 @@ export function PlotLoginModal() {
     message: string;
   } | null>(null);
 
+  const plotInputRef = useRef<AppInputRef>(null);
+  const phoneLast4Ref = useRef<AppInputRef>(null);
+  const passwordRef = useRef<AppInputRef>(null);
+
   useEffect(() => {
     if (loginModalVisible) {
       setDisplayLoggedIn(isResidentLoggedIn);
@@ -54,6 +59,24 @@ export function PlotLoginModal() {
       setPassword("");
     }
   }, [loginModalVisible]);
+
+  useEffect(() => {
+    if (!loginModalVisible || displayLoggedIn) return;
+
+    const timer = setTimeout(() => {
+      if (step === "plot") {
+        plotInputRef.current?.focus();
+      } else if (step === "auth") {
+        if (plotInfo?.hasPassword) {
+          passwordRef.current?.focus();
+        } else {
+          phoneLast4Ref.current?.focus();
+        }
+      }
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [loginModalVisible, displayLoggedIn, step, plotInfo]);
 
   const handleCheckPlot = async () => {
     if (!plotInput.trim()) {
@@ -197,8 +220,11 @@ export function PlotLoginModal() {
 
                   <Text style={styles.fieldLabel}>Your House Number</Text>
                   <AppInput
+                    ref={plotInputRef}
                     placeholder="Example: B113"
                     autoCapitalize="characters"
+                    returnKeyType="next"
+                    onSubmitEditing={handleCheckPlot}
                     style={styles.largeInput}
                     value={plotInput}
                     onChangeText={setPlotInput}
@@ -251,9 +277,12 @@ export function PlotLoginModal() {
                         Last 4 Digits of Registered Mobile
                       </Text>
                       <AppInput
+                        ref={phoneLast4Ref}
                         placeholder="Example: 4821"
                         keyboardType="number-pad"
                         maxLength={4}
+                        returnKeyType="next"
+                        onSubmitEditing={() => passwordRef.current?.focus()}
                         style={styles.largeInput}
                         value={phoneLast4}
                         onChangeText={setPhoneLast4}
@@ -263,8 +292,11 @@ export function PlotLoginModal() {
                         Create Your Password (at least 4 letters/numbers)
                       </Text>
                       <AppInput
+                        ref={passwordRef}
                         placeholder="Type a password"
                         secureTextEntry
+                        returnKeyType="done"
+                        onSubmitEditing={handleSubmitAuth}
                         style={styles.largeInput}
                         value={password}
                         onChangeText={setPassword}
@@ -278,8 +310,11 @@ export function PlotLoginModal() {
 
                       <Text style={styles.fieldLabel}>Your Password</Text>
                       <AppInput
+                        ref={passwordRef}
                         placeholder="Type your password"
                         secureTextEntry
+                        returnKeyType="done"
+                        onSubmitEditing={handleSubmitAuth}
                         style={styles.largeInput}
                         value={password}
                         onChangeText={setPassword}
