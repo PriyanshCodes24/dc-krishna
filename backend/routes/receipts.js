@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const Receipt = require("../models/Receipt");
@@ -87,9 +88,43 @@ router.post("/", requireAdmin, async (req, res) => {
       receiptNo,
     });
 
+    const io = req.app.get("io");
+    if (io) {
+      io.emit("receipts:updated", { type: "created", receipt });
+    }
+
     res.status(201).json(receipt);
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// Delete a receipt by ID (Admin only)
+router.delete("/:id", requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid receipt ID." });
+    }
+
+    const deleted = await Receipt.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Receipt not found." });
+    }
+
+    const io = req.app.get("io");
+    if (io) {
+      io.emit("receipts:updated", { type: "deleted", id: String(deleted._id) });
+    }
+
+    return res.json({
+      message: "Receipt deleted successfully.",
+      id: deleted._id,
+      receiptNo: deleted.receiptNo,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 
