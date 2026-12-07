@@ -127,17 +127,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const setupPlotPassword = async (
     plotNo: string,
-    phoneLast4: string,
+    setupCode: string,
     password: string,
   ) => {
-    const res = await fetch(`${baseUrl}/auth/setup-password`, {
+    const res = await fetch(`${API_BASE_URL}/auth/setup-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        plotNo: plotNo.trim(),
-        phoneLast4: phoneLast4.trim(),
-        password: password.trim(),
-      }),
+      body: JSON.stringify({ plotNo, setupCode, password }),
     });
     const data = await res.json();
     if (!res.ok) {

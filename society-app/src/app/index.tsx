@@ -24,6 +24,7 @@ import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 
 const API_URL = `${API_BASE_URL}/plots`;
+const AUTH_URL = `${API_BASE_URL}/auth`;
 
 type PlotStatus =
   | "Occupied - Owner"
@@ -35,6 +36,7 @@ interface Plot {
   _id: string;
   plotNo: string;
   plotStatus: PlotStatus;
+  resetRequested?: boolean;
   owner?: { name: string; phone?: string; city?: string };
   tenant?: { name: string; phone?: string };
 }
@@ -64,6 +66,39 @@ const parsePlotOrder = (plotNo: string) => {
   return { prefix: match[1], num: Number(match[2]) };
 };
 
+const sendSetupCodeOnWhatsApp = async (
+  rawPhone: string,
+  recipientName: string,
+  plotNo: string,
+  setupCode: string,
+) => {
+  const digits = rawPhone.replace(/\D/g, "");
+  if (!digits) {
+    Alert.alert(
+      "No Mobile Number",
+      `Setup code for Plot ${plotNo} is ${setupCode}, but no mobile number is saved.`,
+    );
+    return;
+  }
+
+  const waNumber = digits.length === 10 ? `91${digits}` : digits;
+  const message =
+    `Namaste ${recipientName || "Resident"},\n\n` +
+    `Welcome to the *Krishna Vibhag* Society App! Your 6-digit activation code for *Plot ${plotNo}* is:\n\n` +
+    `*${setupCode}*\n\n` +
+    `Open the app -> Tap *Login* -> Enter *${plotNo}* and this code to set your password.`;
+
+  const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
+  try {
+    await Linking.openURL(waUrl);
+  } catch {
+    Alert.alert(
+      "WhatsApp Not Opened",
+      `Could not open WhatsApp automatically. Share code *${setupCode}* manually with ${recipientName || plotNo}.`,
+    );
+  }
+};
+
 export default function PlotDirectoryScreen() {
   const { colors, sharedStyles } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -79,6 +114,7 @@ export default function PlotDirectoryScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
   const [savingPlot, setSavingPlot] = useState(false);
+  const [issuingPlotId, setIssuingPlotId] = useState<string | null>(null);
   const { isAdmin, adminPin } = useAuth();
 
   // Form states
@@ -262,17 +298,83 @@ export default function PlotDirectoryScreen() {
       setModalVisible(false);
       resetForm();
       fetchPlots();
-      Alert.alert(
-        isEditing ? "Plot Updated" : "Plot Added",
-        isEditing
-          ? `Plot ${cleanPlot} details have been updated.`
-          : `Plot ${cleanPlot} has been added to directory.`,
-      );
+
+      if (!isEditing && data.setupCode) {
+        const targetPhone =
+          plotStatus === "Occupied - Tenant"
+            ? cleanTenantPhone
+            : cleanOwnerPhone;
+        const targetName =
+          plotStatus === "Occupied - Tenant" ? cleanTenantName : cleanOwnerName;
+
+        await sendSetupCodeOnWhatsApp(
+          targetPhone,
+          targetName,
+          cleanPlot,
+          data.setupCode,
+        );
+      } else {
+        Alert.alert(
+          isEditing ? "Plot Updated" : "Plot Added",
+          isEditing
+            ? `Plot ${cleanPlot} details have been updated.`
+            : `Plot ${cleanPlot} has been added to directory.`,
+        );
+      }
     } catch (err: any) {
       Alert.alert("Could Not Save Plot", err.message || "Please try again.");
     } finally {
       setSavingPlot(false);
     }
+  };
+
+  const handleIssueWhatsAppCode = (plot: Plot) => {
+    if (!isAdmin || issuingPlotId) return;
+
+    Alert.alert(
+      `Send Login Code for Plot ${plot.plotNo}?`,
+      "This will generate a fresh 6-digit activation code (and reset any existing password) and open WhatsApp to send it.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Generate & Open WhatsApp",
+          onPress: async () => {
+            setIssuingPlotId(plot._id);
+            try {
+              const res = await fetch(`${AUTH_URL}/reset-plot-password`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-admin-pin": adminPin,
+                },
+                body: JSON.stringify({ plotNo: plot.plotNo }),
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                throw new Error(data.error || "Failed to generate setup code.");
+              }
+
+              setPlots((prev) =>
+                prev.map((p) =>
+                  p._id === plot._id ? { ...p, resetRequested: false } : p,
+                ),
+              );
+
+              await sendSetupCodeOnWhatsApp(
+                data.phone || "",
+                data.recipientName || plot.owner?.name || "Resident",
+                plot.plotNo,
+                data.setupCode,
+              );
+            } catch (err: any) {
+              Alert.alert("Could Not Generate Code", err.message);
+            } finally {
+              setIssuingPlotId(null);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleDeletePlot = (plot: Plot) => {
@@ -503,12 +605,26 @@ export default function PlotDirectoryScreen() {
             : item.owner?.phone || "";
           const showContactControls =
             Boolean(contactPhone) && (!isOpenPlot || isAdmin);
+          const isIssuing = issuingPlotId === item._id;
 
           return (
             <View style={sharedStyles.card}>
               <View style={styles.cardTop}>
-                <View style={styles.plotPill}>
-                  <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
+                <View style={styles.cardBadgesLeft}>
+                  <View style={styles.plotPill}>
+                    <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
+                  </View>
+
+                  {isAdmin && item.resetRequested && (
+                    <View style={styles.resetAlertBadge}>
+                      <Ionicons
+                        name="alert-circle"
+                        size={12}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.resetAlertText}>Reset Requested</Text>
+                    </View>
+                  )}
                 </View>
 
                 <View
@@ -597,6 +713,38 @@ export default function PlotDirectoryScreen() {
 
               {isAdmin && (
                 <View style={styles.adminActionRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.codeBtn,
+                      item.resetRequested && styles.codeBtnUrgent,
+                    ]}
+                    activeOpacity={0.85}
+                    disabled={isIssuing}
+                    onPress={() => handleIssueWhatsAppCode(item)}
+                  >
+                    {isIssuing ? (
+                      <ActivityIndicator size="small" color={colors.success} />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="key-outline"
+                          size={15}
+                          color={
+                            item.resetRequested ? colors.danger : colors.success
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.codeBtnText,
+                            item.resetRequested && { color: colors.danger },
+                          ]}
+                        >
+                          Code
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+
                   <TouchableOpacity
                     style={styles.editBtn}
                     activeOpacity={0.85}
@@ -807,7 +955,7 @@ export default function PlotDirectoryScreen() {
                       color="#ffffff"
                     />
                     <Text style={styles.saveBtnText}>
-                      {editingPlotId ? "Save Changes" : "Save Plot"}
+                      {editingPlotId ? "Save Changes" : "Save & Send Code"}
                     </Text>
                   </>
                 )}
@@ -954,6 +1102,12 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       marginBottom: 8,
     },
+    cardBadgesLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexWrap: "wrap",
+    },
     plotPill: {
       backgroundColor: colors.primaryLight,
       paddingHorizontal: 9,
@@ -965,6 +1119,20 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "800",
       color: colors.primary,
       letterSpacing: 0.2,
+    },
+    resetAlertBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.dangerLight,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+    },
+    resetAlertText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.danger,
     },
     statusBadge: {
       paddingHorizontal: 8,
@@ -1042,6 +1210,24 @@ const createStyles = (colors: ThemeColors) =>
       paddingTop: spacing.sm,
       borderTopWidth: 1,
       borderTopColor: colors.border,
+    },
+    codeBtn: {
+      flex: 1,
+      flexDirection: "row",
+      gap: 5,
+      backgroundColor: colors.successLight,
+      paddingVertical: 9,
+      borderRadius: radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    codeBtnUrgent: {
+      backgroundColor: colors.dangerLight,
+    },
+    codeBtnText: {
+      color: colors.success,
+      fontWeight: "700",
+      fontSize: 13.5,
     },
     editBtn: {
       flex: 1,
@@ -1287,3 +1473,4 @@ const createStyles = (colors: ThemeColors) =>
       lineHeight: 18,
     },
   });
+  

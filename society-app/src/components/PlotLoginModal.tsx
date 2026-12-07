@@ -3,7 +3,6 @@ import {
   Modal,
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -14,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { PlotCheckResult, useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { API_BASE_URL } from "../config/api";
 import { AppInput, AppInputRef } from "./AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
 
@@ -36,9 +36,10 @@ export function PlotLoginModal() {
   const [step, setStep] = useState<"plot" | "auth">("plot");
   const [plotInput, setPlotInput] = useState("");
   const [plotInfo, setPlotInfo] = useState<PlotCheckResult | null>(null);
-  const [phoneLast4, setPhoneLast4] = useState("");
+  const [setupCode, setSetupCode] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [requestingReset, setRequestingReset] = useState(false);
   const [displayLoggedIn, setDisplayLoggedIn] = useState(isResidentLoggedIn);
   const [notice, setNotice] = useState<{
     title: string;
@@ -46,7 +47,7 @@ export function PlotLoginModal() {
   } | null>(null);
 
   const plotInputRef = useRef<AppInputRef>(null);
-  const phoneLast4Ref = useRef<AppInputRef>(null);
+  const setupCodeRef = useRef<AppInputRef>(null);
   const passwordRef = useRef<AppInputRef>(null);
 
   useEffect(() => {
@@ -55,10 +56,10 @@ export function PlotLoginModal() {
       setStep("plot");
       setPlotInput("");
       setPlotInfo(null);
-      setPhoneLast4("");
+      setSetupCode("");
       setPassword("");
     }
-  }, [loginModalVisible]);
+  }, [loginModalVisible, isResidentLoggedIn]);
 
   useEffect(() => {
     if (!loginModalVisible || displayLoggedIn) return;
@@ -70,7 +71,7 @@ export function PlotLoginModal() {
         if (plotInfo?.hasPassword) {
           passwordRef.current?.focus();
         } else {
-          phoneLast4Ref.current?.focus();
+          setupCodeRef.current?.focus();
         }
       }
     }, 150);
@@ -113,15 +114,16 @@ export function PlotLoginModal() {
       if (plotInfo.hasPassword) {
         await loginPlot(plotInfo.plotNo, password);
       } else {
-        if (phoneLast4.replace(/\D/g, "").length !== 4) {
+        const cleanCode = setupCode.replace(/\D/g, "");
+        if (cleanCode.length !== 6) {
           Alert.alert(
-            "Check Mobile Digits",
-            "Please enter the last 4 digits of your mobile number registered with the society.",
+            "Check Setup Code",
+            "Please enter the 6-digit activation code sent to you on WhatsApp by the committee.",
           );
           setLoading(false);
           return;
         }
-        await setupPlotPassword(plotInfo.plotNo, phoneLast4, password);
+        await setupPlotPassword(plotInfo.plotNo, cleanCode, password);
       }
       closeLoginModal();
       setTimeout(() => {
@@ -135,6 +137,48 @@ export function PlotLoginModal() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRequestReset = () => {
+    if (!plotInfo || requestingReset) return;
+
+    Alert.alert(
+      "Request New Setup Code?",
+      `This will notify Committee Admins to send a fresh 6-digit WhatsApp code for House ${plotInfo.plotNo}.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Send Request",
+          onPress: async () => {
+            setRequestingReset(true);
+            try {
+              const res = await fetch(`${API_BASE_URL}/auth/request-reset`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ plotNo: plotInfo.plotNo }),
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                throw new Error(data.error || "Could not send reset request.");
+              }
+              closeLoginModal();
+              setTimeout(() => {
+                setNotice({
+                  title: "Request Sent",
+                  message:
+                    data.message ||
+                    `Reset request sent for House ${plotInfo.plotNo}. A Committee Admin will send your code on WhatsApp shortly.`,
+                });
+              }, 200);
+            } catch (err: any) {
+              Alert.alert("Request Failed", err.message);
+            } finally {
+              setRequestingReset(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleLogout = async () => {
@@ -195,7 +239,8 @@ export function PlotLoginModal() {
                     <Text style={styles.ownerName}>{residentOwnerName}</Text>
                     <Text style={styles.hint}>
                       You are signed in. You can vote on society decisions, send
-                      private messages to the committee, and reply to invites.
+                      private messages to the committee, view receipts, and
+                      reply to invites.
                     </Text>
                   </View>
 
@@ -269,23 +314,23 @@ export function PlotLoginModal() {
                   {!plotInfo?.hasPassword ? (
                     <>
                       <Text style={styles.subtitle}>
-                        First time here? Confirm your mobile number and choose a
-                        simple password you will remember.
+                        First time here? Enter the 6-digit activation code sent
+                        to you on WhatsApp and create your password.
                       </Text>
 
                       <Text style={styles.fieldLabel}>
-                        Last 4 Digits of Registered Mobile
+                        6-Digit Committee Setup Code
                       </Text>
                       <AppInput
-                        ref={phoneLast4Ref}
-                        placeholder="Example: 4821"
+                        ref={setupCodeRef}
+                        placeholder="Example: 482910"
                         keyboardType="number-pad"
-                        maxLength={4}
+                        maxLength={6}
                         returnKeyType="next"
                         onSubmitEditing={() => passwordRef.current?.focus()}
                         style={styles.largeInput}
-                        value={phoneLast4}
-                        onChangeText={setPhoneLast4}
+                        value={setupCode}
+                        onChangeText={setSetupCode}
                       />
 
                       <Text style={styles.fieldLabel}>
@@ -301,6 +346,18 @@ export function PlotLoginModal() {
                         value={password}
                         onChangeText={setPassword}
                       />
+
+                      <TouchableOpacity
+                        style={styles.forgotLinkWrap}
+                        onPress={handleRequestReset}
+                        disabled={requestingReset}
+                      >
+                        <Text style={styles.forgotLinkText}>
+                          {requestingReset
+                            ? "Notifying Committee..."
+                            : "Didn't get a WhatsApp code? Request from Committee"}
+                        </Text>
+                      </TouchableOpacity>
                     </>
                   ) : (
                     <>
@@ -319,6 +376,18 @@ export function PlotLoginModal() {
                         value={password}
                         onChangeText={setPassword}
                       />
+
+                      <TouchableOpacity
+                        style={styles.forgotLinkWrap}
+                        onPress={handleRequestReset}
+                        disabled={requestingReset}
+                      >
+                        <Text style={styles.forgotLinkText}>
+                          {requestingReset
+                            ? "Sending Request..."
+                            : "Forgot Password / Mobile Number Changed?"}
+                        </Text>
+                      </TouchableOpacity>
                     </>
                   )}
 
@@ -443,6 +512,17 @@ const createStyles = (colors: ThemeColors) =>
     largeInput: {
       fontSize: 17,
       paddingVertical: 13,
+    },
+    forgotLinkWrap: {
+      alignSelf: "flex-end",
+      marginTop: -4,
+      marginBottom: 10,
+      paddingVertical: 4,
+    },
+    forgotLinkText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.accent,
     },
     verifiedBanner: {
       flexDirection: "row",
