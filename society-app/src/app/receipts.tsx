@@ -81,6 +81,9 @@ export default function ReceiptsScreen() {
   const [purposeModalVisible, setPurposeModalVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyReceiptId, setBusyReceiptId] = useState<string | null>(null);
+  const [deletingReceiptId, setDeletingReceiptId] = useState<string | null>(
+    null,
+  );
 
   const defaultCollector = useMemo(() => {
     if (residentName && residentPlotNo) {
@@ -247,6 +250,57 @@ export default function ReceiptsScreen() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleDeleteReceipt = (receipt: Receipt) => {
+    if (!isAdmin) return;
+
+    const rcpLabel = receipt.receiptNo ? ` (${receipt.receiptNo})` : "";
+    Alert.alert(
+      "Delete Receipt?",
+      `Are you sure you want to delete Receipt${rcpLabel} for Plot ${receipt.plotNo} (₹${receipt.amount.toLocaleString("en-IN")})? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setDeletingReceiptId(receipt._id);
+            try {
+              const res = await fetch(`${API_URL}/${receipt._id}`, {
+                method: "DELETE",
+                headers: {
+                  "x-admin-pin": adminPin,
+                },
+              });
+
+              const rawText = await res.text();
+              let data: any = {};
+              try {
+                data = JSON.parse(rawText);
+              } catch {
+                throw new Error(
+                  "Server is waking up. Please try again in a moment.",
+                );
+              }
+
+              if (!res.ok) {
+                throw new Error(data.error || "Failed to delete receipt");
+              }
+
+              setReceipts((prev) => prev.filter((r) => r._id !== receipt._id));
+            } catch (err: any) {
+              Alert.alert(
+                "Could Not Delete",
+                err.message || "Please try again.",
+              );
+            } finally {
+              setDeletingReceiptId(null);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleDownload = async (receipt: Receipt) => {
@@ -523,6 +577,8 @@ export default function ReceiptsScreen() {
             }
             renderItem={({ item }: { item: Receipt }) => {
               const isBusy = busyReceiptId === item._id;
+              const isDeleting = deletingReceiptId === item._id;
+              const isRowDisabled = isBusy || isDeleting;
               const formattedDate = item.createdAt
                 ? new Date(item.createdAt).toLocaleDateString("en-IN", {
                     day: "2-digit",
@@ -618,7 +674,7 @@ export default function ReceiptsScreen() {
                     <TouchableOpacity
                       style={styles.downloadBtn}
                       activeOpacity={0.85}
-                      disabled={isBusy}
+                      disabled={isRowDisabled}
                       onPress={() => handleDownload(item)}
                     >
                       {isBusy ? (
@@ -638,7 +694,7 @@ export default function ReceiptsScreen() {
                     <TouchableOpacity
                       style={styles.shareBtn}
                       activeOpacity={0.85}
-                      disabled={isBusy}
+                      disabled={isRowDisabled}
                       onPress={() => handleShare(item)}
                     >
                       <Ionicons
@@ -649,6 +705,35 @@ export default function ReceiptsScreen() {
                       <Text style={styles.shareText}>Share</Text>
                     </TouchableOpacity>
                   </View>
+
+                  {isAdmin && (
+                    <View style={styles.adminActionRow}>
+                      <TouchableOpacity
+                        style={styles.deleteBtn}
+                        activeOpacity={0.85}
+                        disabled={isRowDisabled}
+                        onPress={() => handleDeleteReceipt(item)}
+                      >
+                        {isDeleting ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.danger}
+                          />
+                        ) : (
+                          <>
+                            <Ionicons
+                              name="trash-outline"
+                              size={15}
+                              color={colors.danger}
+                            />
+                            <Text style={styles.deleteBtnText}>
+                              Delete Receipt
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               );
             }}
@@ -1261,6 +1346,29 @@ const createStyles = (colors: ThemeColors) =>
     },
     shareText: {
       color: colors.primary,
+      fontWeight: "700",
+      fontSize: 13.5,
+      letterSpacing: 0.15,
+    },
+    adminActionRow: {
+      flexDirection: "row",
+      marginTop: spacing.sm,
+      paddingTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    deleteBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: colors.dangerLight,
+      paddingVertical: 9,
+      borderRadius: radius.md,
+    },
+    deleteBtnText: {
+      color: colors.danger,
       fontWeight: "700",
       fontSize: 13.5,
       letterSpacing: 0.15,
