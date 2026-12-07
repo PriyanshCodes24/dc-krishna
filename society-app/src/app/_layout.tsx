@@ -352,6 +352,21 @@ function AppTabs() {
             ),
           }}
         />
+        <Tabs.Screen
+          name="contacts"
+          options={{
+            title: "Contacts",
+            tabBarIcon: ({ focused, color, size }) => (
+              <AnimatedTabIcon
+                focused={focused}
+                activeName="call"
+                inactiveName="call-outline"
+                color={color as string}
+                size={size}
+              />
+            ),
+          }}
+        />
       </Tabs>
 
       <PlotLoginModal />
