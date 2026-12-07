@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Tabs } from "expo-router";
 import {
   TouchableOpacity,
@@ -23,7 +23,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
-import { AppInput } from "../components/AppInput";
+import { AppInput, AppInputRef } from "../components/AppInput";
 import { PlotLoginModal } from "../components/PlotLoginModal";
 import { spacing, radius } from "../theme";
 
@@ -119,6 +119,15 @@ function AppTabs() {
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [checking, setChecking] = useState(false);
+  const pinInputRef = useRef<AppInputRef>(null);
+
+  useEffect(() => {
+    if (!pinModalVisible) return;
+    const timer = setTimeout(() => {
+      pinInputRef.current?.focus();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [pinModalVisible]);
 
   const themeRotate = useSharedValue(isDark ? 180 : 0);
 
@@ -408,18 +417,23 @@ function AppTabs() {
                 </TouchableOpacity>
               </View>
 
-              <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+              <Text
+                style={[styles.helperText, { color: colors.textSecondary }]}
+              >
                 Enter the society PIN to manage plots, publish invites, issue
                 receipts, or reply to suggestions.
               </Text>
 
               <AppInput
+                ref={pinInputRef}
                 placeholder="Enter 4–6 digit PIN"
                 keyboardType="number-pad"
                 secureTextEntry
                 maxLength={6}
                 value={pinInput}
                 onChangeText={setPinInput}
+                returnKeyType="done"
+                onSubmitEditing={handleUnlock}
               />
 
               <View style={styles.row}>

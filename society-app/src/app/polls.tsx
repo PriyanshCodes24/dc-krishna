@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo } from "react";
+import { useCallback, useState, useMemo, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -19,7 +19,8 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
-import { AppInput } from "../components/AppInput";
+import { AppInput, AppInputRef } from "../components/AppInput";
+// @ts-ignore socket.io-client types are not resolved through this package's exports map.
 import { io } from "socket.io-client";
 
 const API_URL = `${API_BASE_URL}/polls`;
@@ -78,6 +79,19 @@ export default function PollsScreen() {
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
+
+  // Modal input refs
+  const questionRef = useRef<AppInputRef>(null);
+  const descriptionRef = useRef<AppInputRef>(null);
+  const optionRefs = useRef<(AppInputRef | null)[]>([]);
+
+  useEffect(() => {
+    if (!createModalVisible) return;
+    const timer = setTimeout(() => {
+      questionRef.current?.focus();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [createModalVisible]);
 
   // Voting & Admin action states
   const [votingOptionId, setVotingOptionId] = useState<string | null>(null);
@@ -164,7 +178,11 @@ export default function PollsScreen() {
 
   const addOptionField = () => {
     if (options.length >= 5) return;
+    const nextIndex = options.length;
     setOptions([...options, ""]);
+    setTimeout(() => {
+      optionRefs.current[nextIndex]?.focus();
+    }, 100);
   };
 
   const removeOptionField = (index: number) => {
@@ -352,7 +370,10 @@ export default function PollsScreen() {
   }
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+    <SafeAreaView
+      style={sharedStyles.screenContainer}
+      edges={["left", "right"]}
+    >
       {/* Top Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
@@ -765,13 +786,17 @@ export default function PollsScreen() {
 
               <Text style={styles.label}>Question *</Text>
               <AppInput
+                ref={questionRef}
                 placeholder="e.g. Install solar lights near Gate 2?"
                 value={question}
                 onChangeText={setQuestion}
+                returnKeyType="next"
+                onSubmitEditing={() => descriptionRef.current?.focus()}
               />
 
               <Text style={styles.label}>Extra Details (Optional)</Text>
               <AppInput
+                ref={descriptionRef}
                 placeholder="e.g. Estimated cost ₹15,000 from maintenance fund"
                 value={description}
                 onChangeText={setDescription}
@@ -796,29 +821,43 @@ export default function PollsScreen() {
                 </View>
               </View>
 
-              {options.map((opt, idx) => (
-                <View key={idx} style={styles.optionInputRow}>
-                  <View style={{ flex: 1 }}>
-                    <AppInput
-                      placeholder={`Option ${idx + 1}`}
-                      value={opt}
-                      onChangeText={(val) => updateOptionText(idx, val)}
-                    />
-                  </View>
-                  {options.length > 2 && (
-                    <TouchableOpacity
-                      style={styles.removeOptBtn}
-                      onPress={() => removeOptionField(idx)}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={19}
-                        color={colors.danger}
+              {options.map((opt, idx) => {
+                const isLast = idx === options.length - 1;
+                return (
+                  <View key={idx} style={styles.optionInputRow}>
+                    <View style={{ flex: 1 }}>
+                      <AppInput
+                        ref={(el) => {
+                          optionRefs.current[idx] = el;
+                        }}
+                        placeholder={`Option ${idx + 1}`}
+                        value={opt}
+                        onChangeText={(val) => updateOptionText(idx, val)}
+                        returnKeyType={isLast ? "done" : "next"}
+                        onSubmitEditing={() => {
+                          if (!isLast) {
+                            optionRefs.current[idx + 1]?.focus();
+                          } else {
+                            handleCreatePoll();
+                          }
+                        }}
                       />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ))}
+                    </View>
+                    {options.length > 2 && (
+                      <TouchableOpacity
+                        style={styles.removeOptBtn}
+                        onPress={() => removeOptionField(idx)}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={19}
+                          color={colors.danger}
+                        />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })}
 
               {options.length < 5 && (
                 <TouchableOpacity

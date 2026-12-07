@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -23,7 +23,7 @@ import {
 } from "../services/pdfReceipt";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import { AppInput } from "../components/AppInput";
+import { AppInput, AppInputRef } from "../components/AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
 import { API_BASE_URL } from "../config/api";
 
@@ -104,6 +104,22 @@ export default function ReceiptsScreen() {
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("Cash");
   const [transactionRef, setTransactionRef] = useState("");
   const [generatedBy, setGeneratedBy] = useState(defaultCollector);
+
+  // Modal input refs
+  const plotNoRef = useRef<AppInputRef>(null);
+  const payerNameRef = useRef<AppInputRef>(null);
+  const customPurposeRef = useRef<AppInputRef>(null);
+  const amountRef = useRef<AppInputRef>(null);
+  const generatedByRef = useRef<AppInputRef>(null);
+  const transactionRefInputRef = useRef<AppInputRef>(null);
+
+  useEffect(() => {
+    if (!createModalVisible) return;
+    const timer = setTimeout(() => {
+      plotNoRef.current?.focus();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [createModalVisible]);
 
   const canAccess = isAdmin || (isResidentLoggedIn && Boolean(residentPlotNo));
 
@@ -782,18 +798,30 @@ export default function ReceiptsScreen() {
 
               <Text style={styles.label}>Plot Number *</Text>
               <AppInput
+                ref={plotNoRef}
                 placeholder="e.g. A14 or B75"
                 value={plotNo}
                 onChangeText={setPlotNo}
                 autoCapitalize="characters"
                 maxLength={6}
+                returnKeyType="next"
+                onSubmitEditing={() => payerNameRef.current?.focus()}
               />
 
               <Text style={styles.label}>Received From (Full Name) *</Text>
               <AppInput
+                ref={payerNameRef}
                 placeholder="e.g. Rajeshbhai Patel"
                 value={payerName}
                 onChangeText={setPayerName}
+                returnKeyType="next"
+                onSubmitEditing={() => {
+                  if (isCustomPurpose) {
+                    customPurposeRef.current?.focus();
+                  } else {
+                    amountRef.current?.focus();
+                  }
+                }}
               />
 
               <Text style={styles.sectionHeading}>PAYMENT DETAILS</Text>
@@ -814,18 +842,24 @@ export default function ReceiptsScreen() {
 
               {isCustomPurpose && (
                 <AppInput
+                  ref={customPurposeRef}
                   placeholder="Write custom purpose..."
                   value={customPurpose}
                   onChangeText={setCustomPurpose}
+                  returnKeyType="next"
+                  onSubmitEditing={() => amountRef.current?.focus()}
                 />
               )}
 
               <Text style={styles.label}>Amount (₹) *</Text>
               <AppInput
+                ref={amountRef}
                 placeholder="e.g. 5000"
                 keyboardType="numeric"
                 value={amount}
                 onChangeText={setAmount}
+                returnKeyType="next"
+                onSubmitEditing={() => generatedByRef.current?.focus()}
               />
 
               <Text style={styles.label}>Payment Mode *</Text>
@@ -865,16 +899,24 @@ export default function ReceiptsScreen() {
               </Text>
               <View style={styles.inputWithClearWrapper}>
                 <AppInput
+                  ref={generatedByRef}
                   placeholder="e.g. Rameshbhai Shah (B12)"
                   value={generatedBy}
                   onChangeText={setGeneratedBy}
+                  returnKeyType="next"
+                  onSubmitEditing={() =>
+                    transactionRefInputRef.current?.focus()
+                  }
                   style={
                     generatedBy.length > 0 ? styles.inputWithClear : undefined
                   }
                 />
                 {generatedBy.length > 0 && (
                   <TouchableOpacity
-                    onPress={() => setGeneratedBy("")}
+                    onPress={() => {
+                      setGeneratedBy("");
+                      generatedByRef.current?.focus();
+                    }}
                     style={styles.inputClearBtn}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
@@ -891,9 +933,12 @@ export default function ReceiptsScreen() {
                 Transaction / Cheque Reference (Optional)
               </Text>
               <AppInput
+                ref={transactionRefInputRef}
                 placeholder="UPI Ref ID / Cheque No"
                 value={transactionRef}
                 onChangeText={setTransactionRef}
+                returnKeyType="done"
+                onSubmitEditing={handleSaveReceipt}
               />
             </ScrollView>
 
@@ -966,10 +1011,18 @@ export default function ReceiptsScreen() {
                     ]}
                     onPress={() => {
                       setSelectedPurpose(option);
-                      if (option !== "Other (Custom)...") {
+                      const isOther = option === "Other (Custom)...";
+                      if (!isOther) {
                         setCustomPurpose("");
                       }
                       setPurposeModalVisible(false);
+                      setTimeout(() => {
+                        if (isOther) {
+                          customPurposeRef.current?.focus();
+                        } else {
+                          amountRef.current?.focus();
+                        }
+                      }, 150);
                     }}
                   >
                     <Text

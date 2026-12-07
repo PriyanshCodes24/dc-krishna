@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { AppInput } from "../components/AppInput";
+import { AppInput, AppInputRef } from "../components/AppInput";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
@@ -81,6 +81,25 @@ export default function PlotDirectoryScreen() {
   const [ownerPhone, setOwnerPhone] = useState("");
   const [tenantName, setTenantName] = useState("");
   const [tenantPhone, setTenantPhone] = useState("");
+
+  // Modal input refs
+  const plotNoRef = useRef<AppInputRef>(null);
+  const ownerNameRef = useRef<AppInputRef>(null);
+  const ownerPhoneRef = useRef<AppInputRef>(null);
+  const tenantNameRef = useRef<AppInputRef>(null);
+  const tenantPhoneRef = useRef<AppInputRef>(null);
+
+  useEffect(() => {
+    if (!modalVisible) return;
+    const timer = setTimeout(() => {
+      if (editingPlotId) {
+        ownerNameRef.current?.focus();
+      } else {
+        plotNoRef.current?.focus();
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [modalVisible, editingPlotId]);
 
   const resetForm = () => {
     setEditingPlotId(null);
@@ -649,11 +668,14 @@ export default function PlotDirectoryScreen() {
 
               <Text style={styles.label}>Plot Number *</Text>
               <AppInput
+                ref={plotNoRef}
                 placeholder="e.g. B75"
                 value={plotNo}
                 onChangeText={setPlotNo}
                 autoCapitalize="characters"
                 maxLength={6}
+                returnKeyType="next"
+                onSubmitEditing={() => ownerNameRef.current?.focus()}
               />
 
               <Text style={styles.label}>Occupancy Status *</Text>
@@ -694,18 +716,32 @@ export default function PlotDirectoryScreen() {
 
               <Text style={styles.label}>Owner Full Name *</Text>
               <AppInput
+                ref={ownerNameRef}
                 placeholder="e.g. Rajeshbhai Patel"
                 value={ownerName}
                 onChangeText={setOwnerName}
+                returnKeyType="next"
+                onSubmitEditing={() => ownerPhoneRef.current?.focus()}
               />
 
               <Text style={styles.label}>Owner Mobile Number *</Text>
               <AppInput
+                ref={ownerPhoneRef}
                 placeholder="10-digit mobile number"
                 keyboardType="phone-pad"
                 maxLength={10}
                 value={ownerPhone}
                 onChangeText={setOwnerPhone}
+                returnKeyType={
+                  plotStatus === "Occupied - Tenant" ? "next" : "done"
+                }
+                onSubmitEditing={() => {
+                  if (plotStatus === "Occupied - Tenant") {
+                    tenantNameRef.current?.focus();
+                  } else {
+                    handleSavePlot();
+                  }
+                }}
               />
 
               {/* Section 3: Tenant Info (Conditional) */}
@@ -715,18 +751,24 @@ export default function PlotDirectoryScreen() {
 
                   <Text style={styles.label}>Tenant Full Name *</Text>
                   <AppInput
+                    ref={tenantNameRef}
                     placeholder="e.g. Amitbhai Shah"
                     value={tenantName}
                     onChangeText={setTenantName}
+                    returnKeyType="next"
+                    onSubmitEditing={() => tenantPhoneRef.current?.focus()}
                   />
 
                   <Text style={styles.label}>Tenant Mobile Number *</Text>
                   <AppInput
+                    ref={tenantPhoneRef}
                     placeholder="10-digit mobile number"
                     keyboardType="phone-pad"
                     maxLength={10}
                     value={tenantPhone}
                     onChangeText={setTenantPhone}
+                    returnKeyType="done"
+                    onSubmitEditing={handleSavePlot}
                   />
                 </View>
               )}

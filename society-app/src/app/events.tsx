@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   TextInput,
+  Keyboard,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import DateTimePicker, {
@@ -24,7 +25,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
-import { AppInput } from "../components/AppInput";
+import { AppInput, AppInputRef } from "../components/AppInput";
 
 const API_URL = `${API_BASE_URL}/events`;
 
@@ -60,6 +61,19 @@ export default function EventsScreen() {
   const [eventDate, setEventDate] = useState<Date>(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+
+  // Modal input refs
+  const titleRef = useRef<AppInputRef>(null);
+  const descriptionRef = useRef<AppInputRef>(null);
+  const venueRef = useRef<AppInputRef>(null);
+
+  useEffect(() => {
+    if (!modalVisible) return;
+    const timer = setTimeout(() => {
+      titleRef.current?.focus();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [modalVisible]);
 
   const {
     isAdmin,
@@ -143,7 +157,10 @@ export default function EventsScreen() {
 
   const handleCreateEvent = async () => {
     if (!title.trim() || !description.trim()) {
-      Alert.alert("Missing Info", "Title and Agenda / Description are required.");
+      Alert.alert(
+        "Missing Info",
+        "Title and Agenda / Description are required.",
+      );
       return;
     }
 
@@ -253,7 +270,10 @@ export default function EventsScreen() {
   }
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+    <SafeAreaView
+      style={sharedStyles.screenContainer}
+      edges={["left", "right"]}
+    >
       {/* Top Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
@@ -472,10 +492,7 @@ export default function EventsScreen() {
                       return (
                         <View
                           key={plot}
-                          style={[
-                            styles.plotChip,
-                            isMine && styles.myPlotChip,
-                          ]}
+                          style={[styles.plotChip, isMine && styles.myPlotChip]}
                         >
                           <Text
                             style={[
@@ -499,10 +516,7 @@ export default function EventsScreen() {
               {/* Action Buttons */}
               <View style={styles.actionRow}>
                 <TouchableOpacity
-                  style={[
-                    styles.rsvpBtn,
-                    isAttending && styles.rsvpBtnActive,
-                  ]}
+                  style={[styles.rsvpBtn, isAttending && styles.rsvpBtnActive]}
                   activeOpacity={0.85}
                   disabled={rsvpingId === item._id}
                   onPress={() => handleRsvp(item._id)}
@@ -649,6 +663,7 @@ export default function EventsScreen() {
 
               <Text style={styles.label}>Title *</Text>
               <AppInput
+                ref={titleRef}
                 placeholder={
                   type === "Meeting"
                     ? "e.g. Monthly Committee Meeting"
@@ -656,10 +671,13 @@ export default function EventsScreen() {
                 }
                 value={title}
                 onChangeText={setTitle}
+                returnKeyType="next"
+                onSubmitEditing={() => descriptionRef.current?.focus()}
               />
 
               <Text style={styles.label}>Agenda / Description *</Text>
               <AppInput
+                ref={descriptionRef}
                 placeholder={
                   type === "Meeting"
                     ? "e.g. Discuss water tank cleaning & security"
@@ -674,11 +692,14 @@ export default function EventsScreen() {
               <Text style={styles.label}>Venue *</Text>
               <View style={styles.venueInputWrapper}>
                 <TextInput
+                  ref={venueRef}
                   style={styles.venueInput}
                   placeholder="e.g. Society Common Plot"
                   placeholderTextColor={colors.muted}
                   value={venue}
                   onChangeText={setVenue}
+                  returnKeyType="done"
+                  onSubmitEditing={() => Keyboard.dismiss()}
                 />
                 {venue.length > 0 && (
                   <TouchableOpacity
