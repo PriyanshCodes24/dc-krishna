@@ -44,11 +44,18 @@ const PLOT_STATUS_OPTIONS: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { value: "Occupied - Owner", label: "Owner Occupied", icon: "home" },
-  { value: "Occupied - Tenant", label: "Tenant Occupied", icon: "people" },
-  { value: "Vacant House", label: "Vacant House", icon: "key-outline" },
+  { value: "Occupied - Owner", label: "Self Occupied", icon: "home" },
+  { value: "Occupied - Tenant", label: "On Rent", icon: "people" },
+  { value: "Vacant House", label: "Empty House", icon: "key-outline" },
   { value: "Open Plot", label: "Open Plot", icon: "map-outline" },
 ];
+
+const STATUS_LABELS: Record<PlotStatus, string> = {
+  "Occupied - Owner": "Self Occupied",
+  "Occupied - Tenant": "On Rent",
+  "Vacant House": "Empty House",
+  "Open Plot": "Open Plot",
+};
 
 const parsePlotOrder = (plotNo: string) => {
   const clean = plotNo.trim().toUpperCase();
@@ -521,7 +528,7 @@ export default function PlotDirectoryScreen() {
                       },
                     ]}
                   >
-                    {item.plotStatus}
+                    {STATUS_LABELS[item.plotStatus] ?? item.plotStatus}
                   </Text>
                 </View>
               </View>
@@ -747,9 +754,9 @@ export default function PlotDirectoryScreen() {
               {/* Section 3: Tenant Info (Conditional) */}
               {plotStatus === "Occupied - Tenant" && (
                 <View style={styles.tenantBox}>
-                  <Text style={styles.sectionHeading}>TENANT DETAILS</Text>
+                  <Text style={styles.sectionHeading}>RENTER DETAILS</Text>
 
-                  <Text style={styles.label}>Tenant Full Name *</Text>
+                  <Text style={styles.label}>Renter Name *</Text>
                   <AppInput
                     ref={tenantNameRef}
                     placeholder="e.g. Amitbhai Shah"
@@ -759,7 +766,7 @@ export default function PlotDirectoryScreen() {
                     onSubmitEditing={() => tenantPhoneRef.current?.focus()}
                   />
 
-                  <Text style={styles.label}>Tenant Mobile Number *</Text>
+                  <Text style={styles.label}>Renter Mobile Number *</Text>
                   <AppInput
                     ref={tenantPhoneRef}
                     placeholder="10-digit mobile number"
