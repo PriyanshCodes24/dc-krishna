@@ -1,3 +1,5 @@
+Here is the complete, updated **`CONTEXT.md`** reflecting all recent changes across `index.tsx` (friendly occupancy status labels: `Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), `receipts.tsx` (admin receipt deletion with confirmation and loading states), `backend/models/Receipt.js` (`normalizePlotNo` setter, `min: 1` validation, compound index), and `backend/routes/receipts.js` (`DELETE /:id` protected by `requireAdmin` + `receipts:updated` Socket.IO broadcasts).
+
 ```markdown
 # DC Krishna — Project Context
 
@@ -6,13 +8,13 @@
 - **Community:** Krishna Vibhag, Dharti City (Gujarat, India)
 - **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for the **Krishna wing** (`A1–A50`, `B1–B130`), designed to be clear and accessible for residents (including older residents) alongside efficient workflows for Committee Admins.
   - **Residents:** Sign in with their Plot No (`PlotLoginModal`, verified via last 4 digits of registered mobile + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, and submit/track private suggestions.
-  - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots, view private owner/tenant phone numbers, publish invites, issue receipts with collector attribution, view ledger totals, create/close/delete polls, manage suggestions, and reset plot passwords.
+  - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage suggestions, and reset plot passwords.
 
 ---
 
 ## 2. System Architecture & Tech Stack
 - **Frontend:** React Native `0.88.1`, Expo SDK 58 (`expo-router`), TypeScript (`moduleResolution: "bundler"`), `react-native-reanimated`, `@expo/vector-icons` (`Ionicons`), `@react-native-community/datetimepicker`, `@react-native-async-storage/async-storage`, `socket.io-client`, `expo-print`, `expo-sharing`, `expo-file-system`, `react-native-blob-util`, `expo-notifications`, `expo-updates`, `expo-status-bar`, `expo-constants`, and `react-native-safe-area-context`.
-- **Backend:** Node.js (`http` server wrapper), Express.js, Mongoose, and `socket.io` (uses built-in Node `crypto` for `scrypt` password hashing and HMAC session tokens).
+- **Backend:** Node.js (`http` server wrapper), Express.js, Mongoose, and `socket.io` (uses built-in Node `crypto` for `scrypt` password hashing and HMAC session tokens, plus `jsonwebtoken` for resident auth).
 - **Database:** MongoDB Atlas
 - **Hosting & Builds:**
   - **Live Backend API & Socket.IO Server:** `https://dc-krishna.onrender.com` (REST base imported from `../config/api` as `API_BASE_URL` = `https://dc-krishna.onrender.com/api`; Socket.IO URL derived via `API_BASE_URL.replace(/\/api\/?$/, "")`; Render free tier cold start takes ~30–50s after 15m idle).
@@ -34,14 +36,14 @@ DC-Krishna/
 │   ├── models/
 │   │   ├── Plot.js             # Plot schema (nested owner/tenant, plotStatus, vehicles[], passwordHash)
 │   │   ├── Event.js            # Meeting/event & RSVP schema
-│   │   ├── Receipt.js          # Maintenance/donation receipt schema (includes generatedBy collector)
+│   │   ├── Receipt.js          # Maintenance/donation receipt schema (plot normalization, min amount, collector, index)
 │   │   ├── Poll.js             # Community poll schema (options array with per-plot votes tracking)
 │   │   └── Suggestion.js       # Private suggestion schema (plotNo, category, message, status, adminReply)
 │   ├── routes/
 │   │   ├── auth.js             # /verify-pin, /check-plot, /setup-password, /login, /reset-plot-password
 │   │   ├── plots.js            # GET /api/plots (role-scoped privacy), POST/PUT/DELETE (requireAdmin)
 │   │   ├── events.js           # GET /api/events (open), PATCH /:id/rsvp (requireResident), POST (requireAdmin)
-│   │   ├── receipts.js         # GET /api/receipts (role-scoped privacy), POST (requireAdmin + generatedBy)
+│   │   ├── receipts.js         # GET /api/receipts (role-scoped), POST (requireAdmin + generatedBy), DELETE /:id + Socket.IO
 │   │   ├── polls.js            # GET /api/polls, atomic POST /:id/vote (resident), POST/PATCH/DELETE (admin) + Socket.IO
 │   │   └── suggestions.js      # Scoped GET /api/suggestions, POST (resident), PATCH (admin) + Socket.IO (no delete)
 │   └── utils/
@@ -52,15 +54,14 @@ DC-Krishna/
     ├── eas.json                # EAS Build (preview -> APK) & OTA channels
     ├── tsconfig.json           # Uses "moduleResolution": "bundler" for RN 0.88 types
     ├── assets/images/icon.png  # 1024x1024 DC Krishna app icon & splash logo
-    └── src/                    # (or app/ root depending on router entry)
-        ├── app/
-        │   └── (tabs)/
-        │       ├── _layout.tsx       # Root Tabs, header pills (theme, plot login, admin PIN), PIN modal, OTA updates
-        │       ├── index.tsx         # Plot Directory (search, occupancy filters, call/WhatsApp, admin CRUD modal)
-        │       ├── events.tsx        # Meetings & Invites (filters, calendar badges, RSVP, reminders, publish modal)
-        │       ├── receipts.tsx      # Maintenance Receipts (PDF download/share, plot/admin views, ledger totals, create modal)
-        │       ├── polls.tsx         # Society Polls (1 vote/plot, live progress bars, Socket.IO sync, admin controls)
-        │       └── suggestions.tsx   # Private Suggestion Box (hidden via href: null for launch; status & locked replies)
+    └── app/
+        ├── (tabs)/
+        │   ├── _layout.tsx       # Root Tabs, header pills (theme, plot login, admin PIN), PIN modal, OTA updates
+        │   ├── index.tsx         # Plot Directory (search, occupancy filters, call/WhatsApp, friendly status labels, CRUD)
+        │   ├── events.tsx        # Meetings & Invites (filters, calendar badges, RSVP, reminders, publish modal)
+        │   ├── receipts.tsx      # Maintenance Receipts (PDF download/share, plot/admin views, totals, create & delete)
+        │   ├── polls.tsx         # Society Polls (1 vote/plot, live progress bars, Socket.IO sync, admin controls)
+        │   └── suggestions.tsx   # Private Suggestion Box (hidden via href: null for launch; status & locked replies)
         ├── components/
         │   ├── AppInput.tsx          # Theme-aware TextInput wrapper (legible text & placeholders in Light & Dark modes)
         │   └── PlotLoginModal.tsx    # Theme-aware 2-step Krishna plot login / claim modal + themed notice popup
@@ -96,7 +97,7 @@ DC-Krishna/
 * **Sorting:** Natural alphanumeric sorting via `parsePlotOrder` (splits leading letters and trailing numbers, e.g., `B2` before `B10`).
 * **Search & Filters:** Searches `plotNo`, `owner.name`, `tenant.name`, and permitted `owner.phone` values; filters by `All Plots`, `Occupied`, or `Open Plots`.
 * **Contact & Privacy:** Displays `Call` (`tel:`) and `WhatsApp` (`https://wa.me/91...`) actions for permitted contacts; backend (`plots.js`) and UI restrict private owner details and `Open Plot` contact details to Committee Admins (`x-admin-pin`).
-* **Statuses & Admin CRUD:** Supports `Occupied - Owner`, `Occupied - Tenant` (requires tenant name and 10-digit phone), `Vacant House`, and `Open Plot`, with add/edit (`POST` / `PUT`) and delete (`DELETE`) modals.
+* **Statuses & Admin CRUD:** Backend stores canonical enums (`Occupied - Owner`, `Occupied - Tenant`, `Vacant House`, `Open Plot`) while UI cards and the Register/Edit Plot modal display clear resident-friendly labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`) via `STATUS_LABELS` and `PLOT_STATUS_OPTIONS`. Supports add/edit (`POST` / `PUT`) and delete (`DELETE`) modals; `On Rent` requires tenant name and 10-digit mobile number.
 
 ### Meetings & Invites (`app/(tabs)/events.tsx`)
 
@@ -106,9 +107,9 @@ DC-Krishna/
 
 ### Maintenance Receipts (`app/(tabs)/receipts.tsx`)
 
-* **Access & Server-Side Privacy:** Accessible when signed in as a resident with `residentPlotNo` or unlocked as Committee Admin; otherwise prompts sign-in via `PlotLoginModal`. `GET /api/receipts` enforces server-side filtering so residents receive only their own plot's receipts while Committee Admins receive the full society ledger.
-* **Resident vs. Admin View:** Residents see receipts matching their `residentPlotNo`. Admins see all receipts, a financial summary strip (`Total Recorded` or filtered plot total + receipt count), search input, and `All Receipts` / `My Plot` / payment mode filter pills.
-* **PDF & Creation:** Supports 1-tap direct Android `Downloads/` PDF saving (`downloadReceiptPdf` via `react-native-blob-util` + `MediaStore`, with `StorageAccessFramework` fallback in Expo Go) and sharing (`generateAndShareReceipt`). Admins issue receipts (`POST /receipts`) with preset or custom purposes, amount, payment mode (`UPI`, `Cash`, `Cheque`, `Bank Transfer`), required collector (`generatedBy`), and optional transaction/cheque reference.
+* **Access & Server-Side Privacy:** Accessible when signed in as a resident with `residentPlotNo` or unlocked as Committee Admin; otherwise prompts sign-in via `PlotLoginModal`. `GET /api/receipts` enforces server-side filtering (supporting multi-plot JWT claims and `x-plot-no`) so residents receive only their own plot's receipts while Committee Admins receive the full society ledger.
+* **Resident vs. Admin View:** Residents see receipts matching their `residentPlotNo`. Admins see all receipts, a financial summary strip (`Total Recorded` or filtered plot total + receipt count), search input, and `All Receipts` / `My Plot` filter pills.
+* **PDF, Creation & Deletion:** Supports 1-tap direct Android `Downloads/` PDF saving (`downloadReceiptPdf` via `react-native-blob-util` + `MediaStore`, with `StorageAccessFramework` fallback in Expo Go) and sharing (`generateAndShareReceipt`). Admins issue receipts (`POST /receipts`) with preset or custom purposes, amount (`min: 1`), payment mode (`Cash`, `UPI`, `Cheque`, `Bank Transfer`), required collector (`generatedBy`), and optional transaction/cheque reference, and can delete erroneous receipts (`DELETE /api/receipts/:id`) with a confirmation dialog and `receipts:updated` Socket.IO event broadcast.
 
 ### Society Polls (`app/(tabs)/polls.tsx`)
 
@@ -163,7 +164,7 @@ DC-Krishna/
 
 ## 7. Completed & Upcoming Roadmap
 
-* **Completed (V2 & V2.1):** Light/dark mode theming + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/theme toggle/PIN modal, role-scoped Plot Directory privacy + natural plot sorting, Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Private Suggestion Box (hidden via `href: null` for launch), OTA update checks, and unified `typography` + pill CTA styling across screens.
+* **Completed (V2 & V2.1):** Light/dark mode theming + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/theme toggle/PIN modal, role-scoped Plot Directory privacy + natural plot sorting + simplified occupancy labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + admin receipt deletion (`DELETE /api/receipts/:id`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Private Suggestion Box (hidden via `href: null` for launch), OTA update checks, and unified `typography` + pill CTA styling across screens.
 * **Upcoming (V2.2 — Tracked in `ROADMAP.md`):**
 1. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A12 ▾`) and deduplicate poll votes by verified mobile number.
 2. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
@@ -174,4 +175,4 @@ DC-Krishna/
 
 ```
 
----
+```
