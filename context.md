@@ -1,5 +1,3 @@
-Here is the complete, updated **`CONTEXT.md`** reflecting all recent UI, component, and theme transition updates across the **DC Krishna** codebase.
-
 ```markdown
 # DC Krishna — Project Context
 
@@ -18,7 +16,7 @@ Here is the complete, updated **`CONTEXT.md`** reflecting all recent UI, compone
 - **Database:** MongoDB Atlas
 - **Hosting & Builds:**
   - **Live Backend API & Socket.IO Server:** `https://dc-krishna.onrender.com` (REST base imported from `../config/api` as `API_BASE_URL` = `https://dc-krishna.onrender.com/api`; Socket.IO URL derived via `API_BASE_URL.replace(/\/api\/?$/, "")`; Render free tier cold start takes ~30–50s after 15m idle).
-  - **Expo Account / Project:** `@dc-krishna/dc-krishna`
+  - **Expo Account / EAS Project:** `@dc-krishna/dc-krishna` (Project ID: `b03f2a7b-9be0-4999-ad5b-a4d0bbf7f37a`; team members like `dhruval77` must be added to `@dc-krishna` on `expo.dev` or log in via `@dc-krishna` to publish OTA updates).
   - **OTA Update Channel:** `preview`
 
 ---
@@ -64,11 +62,11 @@ DC-Krishna/
         │   ├── receipts.tsx      # Maintenance Receipts (PDF download/share, plot/admin views, totals, create & delete)
         │   ├── polls.tsx         # Society Polls (1 vote/plot, live progress bars, Socket.IO sync, admin controls)
         │   ├── contacts.tsx      # Useful Numbers Directory (search, 1-tap Call/WhatsApp, role dropdown + admin CRUD)
-        │   └── suggestions.tsx   # Private Suggestion Box (hidden via href: null for launch; status & locked replies)
+        │   └── suggestions.tsx   # Private Suggestion Box (status & locked committee replies)
         ├── components/
         │   ├── AppInput.tsx          # Theme-aware TextInput wrapper (legible text & placeholders in Light & Dark modes)
         │   ├── PlotLoginModal.tsx    # Theme-aware 2-step Krishna plot login / claim modal + themed notice popup
-        │   ├── ThemeSwitch.tsx       # Animated sliding Sun/Moon pill switch with spring detent, halo & icon rotation
+        │   ├── ThemeSwitch.tsx       # Spring-animated Sun/Moon pill switch with press detent, glow halo & icon rotation
         │   ├── ThemedText.tsx        # ThemeContext-backed text helper with RN 0.88 string fontWeights & ThemeColors
         │   └── ThemedView.tsx        # ThemeContext-backed view helper with lightColor/darkColor overrides & ThemeColors
         ├── context/
@@ -91,12 +89,12 @@ DC-Krishna/
 
 * **Tabs:** `Plots` (`index`), `Invites` (`events`), `Receipts` (`receipts`), `Polls` (`polls`), `Suggestions` (`suggestions`), and `Contacts` (`contacts`).
 * **Header Actions:**
-* Animated sliding `ThemeSwitch` component (`54×28` pill with spring press detent, sliding thumb, ambient transition halo, and rotating Sun/Moon cross-fade).
+* Animated sliding `ThemeSwitch` component (`54×28` pill with spring press detent, spring-interpolated thumb glide, ambient transition glow halo, and rotating Sun/Moon cross-fade).
 * Resident login pill showing active `residentPlotNo` when signed in or `Login` otherwise; opens `PlotLoginModal`.
 * Admin PIN pill showing `Admin` (unlocked) or `PIN` (locked); opening when locked displays the Committee Admin PIN modal (`4–6` digit PIN checked via `unlockAdmin`).
 
 
-* **Theme Transition & OTA Updates:** Smoothly updates theme colors without forcing a full `<Tabs>` tree remount, paired with a subtle cross-fade veil (`themeWashStyle`) on `isDark` changes. In non-dev builds when `Updates.isEnabled` is true, checks `Updates.checkForUpdateAsync()` on mount and on `AppState` becoming `"active"`, offering an `Update Now` reload prompt when an update is downloaded.
+* **Theme Transition & OTA Updates:** Updates theme colors smoothly without forcing a full `<Tabs>` tree remount (no `key={isDark ? ...}` reset), paired with a subtle cross-fade overlay (`themeWashStyle`) on `isDark` changes and animated `StatusBar`. In non-dev builds when `Updates.isEnabled` is true, checks `Updates.checkForUpdateAsync()` on mount and on `AppState` becoming `"active"`, offering an `Update Now` reload prompt when an update is downloaded.
 
 ### Plot Directory (`app/(tabs)/index.tsx`)
 
@@ -164,11 +162,19 @@ DC-Krishna/
 ## 6. Design System, Typography & Coding Conventions
 
 * **Shared Tokens (`theme.ts`):**
+* `lightColors` and `darkColors` (`background: "#0b1120"`, `card: "#162032"`, `primary: "#60a5fa"`, `primaryLight: "#172554"`, `accent: "#3b82f6"`, `success: "#34d399"`, `successLight: "#052e16"`, `warning: "#fbbf24"`, `warningLight: "#451a03"`, `danger: "#f87171"`, `dangerLight: "#450a0a"`, `text: "#f8fafc"`, `textSecondary: "#cbd5e1"`, `muted: "#94a3b8"`, `border: "#293548"`, `inputBg: "#0f172a"`).
 * `typography` exports `screenTitle` (`22px / 800`, `-0.35` letter-spacing, `28` line-height), `screenSubtitle` (`12.5px / 500`, `17` line-height), `modalTitle` (`17px / 700`, `-0.2` letter-spacing), `modalSubtitle` (`12px / 500`), `sectionHeading` (`11px / 800`, `0.7` letter-spacing, uppercase), `cardTitle` (`16.5px / 700`, `-0.15` letter-spacing, `22` line-height), `body` (`14px / 400`, `21` line-height), `label` (`12.5px / 600`, `17` line-height), `badge` (`11.5px / 700`, `0.2` letter-spacing), and `button` (`13.5px / 700`, `0.15` letter-spacing) with `as const` literals.
 * Combine with `spacing` and `radius` inside `createStyles(colors: ThemeColors)` via `useMemo(() => createStyles(colors), [colors])`.
 
 
-* **Theme & Color Rules:** Use `colors.*` tokens for all surfaces, borders, text, and semantic states (`primary`, `primaryLight`, `accent`, `success`, `successLight`, `warning`, `warningLight`, `danger`, `dangerLight`, `inputBg`, `muted`, `textSecondary`). Use alpha tints (`${tint}1F`) for dynamic category icon containers so dark mode stays legible. Use `<AppInput>` instead of raw `<TextInput>` for Android placeholder/text legibility. Avoid spreading `StyleSheet.absoluteFillObject` inside `StyleSheet.create` or inline Reanimated arrays in RN 0.88 TypeScript—specify `position: "absolute"`, `top: 0`, `right: 0`, `bottom: 0`, `left: 0` explicitly.
+* **Theme & TypeScript Rules (RN `0.88.1`):**
+* Use `colors.*` tokens for all surfaces, borders, text, and semantic states. Use alpha tints (`${tint}1F`) for dynamic category icon containers so dark mode stays legible.
+* Use `<AppInput>` instead of raw `<TextInput>` for Android placeholder/text legibility.
+* Avoid spreading `StyleSheet.absoluteFillObject` inside `StyleSheet.create` or inline Reanimated style arrays—specify `position: "absolute"`, `top: 0`, `right: 0`, `bottom: 0`, `left: 0` explicitly.
+* Return array expressions `[pressed && styles.pressed]` instead of bare `pressed && styles.pressed` in `Pressable` `style` callbacks.
+* Keep `society-app/` free of leftover Expo starter template files referencing `@/constants/theme` or `@/hooks/use-theme`.
+
+
 * **API & Backend Resiliency:** Parse responses safely (`parseJsonSafe` or `res.text()` + `JSON.parse` inside `try/catch`) to surface clear messages during Render cold starts or `404` routes.
 * **Layout & Keyboard Quirks:** Never nest `FlatList` inside `ScrollView`; wrap screens with inline reply inputs in `KeyboardAvoidingView`; skip custom Android notification channels in Expo Go (`Constants.appOwnership === "expo"`).
 * **Terminology:** Keep `"Plot"` terminology in resident-facing labels until the society committee approves switching to `"House"`.
@@ -177,7 +183,7 @@ DC-Krishna/
 
 ## 7. Completed & Upcoming Roadmap
 
-* **Completed (V2, V2.1 & V2.2 Partial):** Light/dark mode theming + refined dark palette & cross-fade transition + animated sliding `ThemeSwitch` (Sun/Moon) + refactored `ThemedText`/`ThemedView` + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/PIN modal, role-scoped Plot Directory privacy + natural plot sorting + simplified occupancy labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + admin receipt deletion (`DELETE /api/receipts/:id`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Useful Numbers Directory (`contacts.tsx`) with 1-tap Call/WhatsApp and preset `Service / Role` dropdown CRUD, Private Suggestion Box, OTA update checks, and unified `typography` + pill CTA styling across screens.
+* **Completed (V2, V2.1 & V2.2 Partial):** Light/dark mode theming + refined dark palette (`#0b1120` / `#162032`) & cross-fade transition veil + spring-animated sliding `ThemeSwitch` (Sun/Moon with halo & detent) + refactored `ThemedText`/`ThemedView` + starter template cleanup + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/PIN modal, role-scoped Plot Directory privacy + natural plot sorting + simplified occupancy labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + admin receipt deletion (`DELETE /api/receipts/:id`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Useful Numbers Directory (`contacts.tsx`) with 1-tap Call/WhatsApp and preset `Service / Role` dropdown CRUD, Private Suggestion Box, OTA update checks, and unified `typography` + pill CTA styling across screens.
 * **Upcoming (Tracked in `ROADMAP.md`):**
 1. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A12 ▾`) and deduplicate poll votes by verified mobile number.
 2. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
