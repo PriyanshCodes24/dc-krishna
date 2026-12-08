@@ -1,5 +1,3 @@
-Here is the complete, updated **`CONTEXT.md`** reflecting all recent changes across `index.tsx` (friendly occupancy status labels: `Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), `receipts.tsx` (admin receipt deletion with confirmation and loading states), `backend/models/Receipt.js` (`normalizePlotNo` setter, `min: 1` validation, compound index), and `backend/routes/receipts.js` (`DELETE /:id` protected by `requireAdmin` + `receipts:updated` Socket.IO broadcasts).
-
 ```markdown
 # DC Krishna — Project Context
 
@@ -7,8 +5,8 @@ Here is the complete, updated **`CONTEXT.md`** reflecting all recent changes acr
 - **App Name:** DC Krishna (`com.dckrishna.societyapp`, slug: `dc-krishna`)
 - **Community:** Krishna Vibhag, Dharti City (Gujarat, India)
 - **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for the **Krishna wing** (`A1–A50`, `B1–B130`), designed to be clear and accessible for residents (including older residents) alongside efficient workflows for Committee Admins.
-  - **Residents:** Sign in with their Plot No (`PlotLoginModal`, verified via last 4 digits of registered mobile + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, and submit/track private suggestions.
-  - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage suggestions, and reset plot passwords.
+  - **Residents:** Sign in with their Plot No (`PlotLoginModal`, verified via last 4 digits of registered mobile + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, browse useful society/helpline numbers with 1-tap Call/WhatsApp, and submit/track private suggestions.
+  - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage useful numbers, manage suggestions, and reset plot passwords.
 
 ---
 
@@ -27,7 +25,7 @@ Here is the complete, updated **`CONTEXT.md`** reflecting all recent changes acr
 ```text
 DC-Krishna/
 ├── CONTEXT.md
-├── ROADMAP.md                  # Completed V2/V2.1 milestones & V2.2/V3 launch plan
+├── ROADMAP.md                  # Completed V2/V2.1/V2.2 milestones & V3 launch plan
 ├── backend/
 │   ├── server.js               # HTTP + Socket.IO + Express entry point & route mounting
 │   ├── middleware/
@@ -38,6 +36,7 @@ DC-Krishna/
 │   │   ├── Event.js            # Meeting/event & RSVP schema
 │   │   ├── Receipt.js          # Maintenance/donation receipt schema (plot normalization, min amount, collector, index)
 │   │   ├── Poll.js             # Community poll schema (options array with per-plot votes tracking)
+│   │   ├── UsefulNumber.js     # Useful numbers schema (role, name, phone)
 │   │   └── Suggestion.js       # Private suggestion schema (plotNo, category, message, status, adminReply)
 │   ├── routes/
 │   │   ├── auth.js             # /verify-pin, /check-plot, /setup-password, /login, /reset-plot-password
@@ -45,6 +44,7 @@ DC-Krishna/
 │   │   ├── events.js           # GET /api/events (open), PATCH /:id/rsvp (requireResident), POST (requireAdmin)
 │   │   ├── receipts.js         # GET /api/receipts (role-scoped), POST (requireAdmin + generatedBy), DELETE /:id + Socket.IO
 │   │   ├── polls.js            # GET /api/polls, atomic POST /:id/vote (resident), POST/PATCH/DELETE (admin) + Socket.IO
+│   │   ├── usefulNumbers.js    # GET /api/useful-numbers, POST/PUT/DELETE (requireAdmin)
 │   │   └── suggestions.js      # Scoped GET /api/suggestions, POST (resident), PATCH (admin) + Socket.IO (no delete)
 │   └── utils/
 │       └── plotHelper.js       # normalizePlotNo() ("b-075" -> "B75") & isValidKrishnaFormat() (A/B series)
@@ -61,6 +61,7 @@ DC-Krishna/
         │   ├── events.tsx        # Meetings & Invites (filters, calendar badges, RSVP, reminders, publish modal)
         │   ├── receipts.tsx      # Maintenance Receipts (PDF download/share, plot/admin views, totals, create & delete)
         │   ├── polls.tsx         # Society Polls (1 vote/plot, live progress bars, Socket.IO sync, admin controls)
+        │   ├── contacts.tsx      # Useful Numbers Directory (search, 1-tap Call/WhatsApp, role dropdown + admin CRUD)
         │   └── suggestions.tsx   # Private Suggestion Box (hidden via href: null for launch; status & locked replies)
         ├── components/
         │   ├── AppInput.tsx          # Theme-aware TextInput wrapper (legible text & placeholders in Light & Dark modes)
@@ -83,7 +84,7 @@ DC-Krishna/
 
 ### Root Layout & Navigation (`app/(tabs)/_layout.tsx`)
 
-* **Tabs:** `Plots` (`index`), `Invites` (`events`), `Receipts` (`receipts`), `Polls` (`polls`), and `Suggestions` (`suggestions`, hidden via `href: null` for initial launch).
+* **Tabs:** `Plots` (`index`), `Invites` (`events`), `Receipts` (`receipts`), `Polls` (`polls`), `Contacts` / `Useful Numbers` (`contacts`), and `Suggestions` (`suggestions`, hidden via `href: null` for initial launch).
 * **Header Actions:**
 * Animated theme toggle button (`180deg` spring rotation between sun and moon icons).
 * Resident login pill showing active `residentPlotNo` when signed in or `Login` otherwise; opens `PlotLoginModal`.
@@ -117,6 +118,12 @@ DC-Krishna/
 * **Filters & Real-Time Sync:** Filter by `All Polls`, `Open`, `Closed`, or `My Votes`. Listens to `polls:updated` over Socket.IO (`created`, `updated`, `deleted`) with a `15s` fallback poll refresh.
 * **Admin Controls:** Create polls (`POST /polls`) with `2–5` options (including `Yes / No` and `Agree / Disagree` quick presets), toggle open/closed (`PATCH /polls/:id/toggle-close`), and delete polls (`DELETE /polls/:id`).
 
+### Useful Numbers Directory (`app/(tabs)/contacts.tsx`)
+
+* **Streamlined Directory & Search:** Publicly readable society & helpline directory (`/api/useful-numbers`) with instant search across service/role, person/helpline name, and phone number (category filter pills and notes fields intentionally omitted to keep cards clean and scannable).
+* **1-Tap Actions:** Displays `Call <phone>` (`tel:`) on all entries and `WhatsApp` (`https://wa.me/...`, auto-prefixing `91` for 10-digit Indian mobile numbers) when the number has 10+ digits.
+* **Admin CRUD & Role Dropdown:** Committee Admins (`x-admin-pin`) can add, edit, and delete entries using a preset `Service / Role` dropdown (`Plumber`, `Electrician`, `Mistri / Mason`, `Carpenter`, `Painter`, `Cable / Internet`, `Water Supply / Borewell`, `Security Gate`, `Sweeper / Housekeeping`, `Police / Emergency`, plus `Other (Custom)...` with inline custom input).
+
 ### Private Suggestion Box (`app/(tabs)/suggestions.tsx`)
 
 * **Privacy & Categories:** Hidden from bottom tabs for initial launch (`href: null`). Scoped on backend and frontend to the submitting plot and Committee Admins across `Water`, `Streetlight`, `Cleanliness`, `Security`, and `Other`.
@@ -127,10 +134,11 @@ DC-Krishna/
 
 ## 5. Feature Ownership (Vertical Slices)
 
-* **Plots, Receipts, Polls, Suggestions, Auth, Real-Time & Theme Infrastructure (Priyansh):**
+* **Plots, Receipts, Polls, Useful Numbers, Suggestions, Auth, Real-Time & Theme Infrastructure (Priyansh):**
 * `backend/models/Plot.js`, `backend/routes/plots.js`, `app/(tabs)/index.tsx`
 * `backend/models/Receipt.js`, `backend/routes/receipts.js`, `app/(tabs)/receipts.tsx`, `services/pdfReceipt.ts`
 * `backend/models/Poll.js`, `backend/routes/polls.js`, `app/(tabs)/polls.tsx`
+* `backend/models/UsefulNumber.js`, `backend/routes/usefulNumbers.js`, `app/(tabs)/contacts.tsx`
 * `backend/models/Suggestion.js`, `backend/routes/suggestions.js`, `app/(tabs)/suggestions.tsx`
 * `backend/routes/auth.js`, `backend/middleware/adminAuth.js`, `backend/middleware/residentAuth.js`, `backend/utils/plotHelper.js`
 * `theme.ts`, `config/api.ts`, `context/AuthContext.tsx`, `context/ThemeContext.tsx`, `components/AppInput.tsx`, `components/PlotLoginModal.tsx`
@@ -164,12 +172,11 @@ DC-Krishna/
 
 ## 7. Completed & Upcoming Roadmap
 
-* **Completed (V2 & V2.1):** Light/dark mode theming + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/theme toggle/PIN modal, role-scoped Plot Directory privacy + natural plot sorting + simplified occupancy labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + admin receipt deletion (`DELETE /api/receipts/:id`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Private Suggestion Box (hidden via `href: null` for launch), OTA update checks, and unified `typography` + pill CTA styling across screens.
-* **Upcoming (V2.2 — Tracked in `ROADMAP.md`):**
+* **Completed (V2, V2.1 & V2.2 Partial):** Light/dark mode theming + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/theme toggle/PIN modal, role-scoped Plot Directory privacy + natural plot sorting + simplified occupancy labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + admin receipt deletion (`DELETE /api/receipts/:id`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Useful Numbers Directory (`contacts.tsx`) with 1-tap Call/WhatsApp and preset `Service / Role` dropdown CRUD, Private Suggestion Box (hidden via `href: null` for launch), OTA update checks, and unified `typography` + pill CTA styling across screens.
+* **Upcoming (Tracked in `ROADMAP.md`):**
 1. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A12 ▾`) and deduplicate poll votes by verified mobile number.
 2. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
-3. **Useful Numbers Directory:** Society & emergency contacts directory with 1-tap Call/WhatsApp actions.
-4. **Admin Plot Password Reset UI:** 1-tap Reset Password action for Committee Admins on claimed plot cards.
+3. **Admin Plot Password Reset UI:** 1-tap Reset Password action for Committee Admins on claimed plot cards.
 
 
 
