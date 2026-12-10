@@ -1,13 +1,20 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useMemo,
+  useCallback,
+} from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   lightColors,
   darkColors,
   ThemeColors,
   createSharedStyles,
-} from '../theme';
+} from "../theme";
 
-const THEME_STORAGE_KEY = '@dc_krishna_theme';
+const THEME_STORAGE_KEY = "@dc_krishna_theme";
 
 interface ThemeContextType {
   isDark: boolean;
@@ -31,25 +38,25 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     AsyncStorage.getItem(THEME_STORAGE_KEY)
       .then((saved) => {
-        if (saved === 'dark') setIsDark(true);
+        if (saved === "dark") setIsDark(true);
       })
       .catch(() => {});
   }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setIsDark((prev) => {
       const next = !prev;
-      AsyncStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light').catch(
-        () => {}
+      AsyncStorage.setItem(THEME_STORAGE_KEY, next ? "dark" : "light").catch(
+        () => {},
       );
       return next;
     });
-  };
+  }, []);
 
   const activeColors = isDark ? darkColors : lightColors;
   const activeSharedStyles = useMemo(
     () => createSharedStyles(activeColors),
-    [activeColors]
+    [activeColors],
   );
 
   return (

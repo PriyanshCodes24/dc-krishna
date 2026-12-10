@@ -16,15 +16,18 @@ import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
+  Easing,
   FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
 import { AppInput, AppInputRef } from "../components/AppInput";
 import { PlotLoginModal } from "../components/PlotLoginModal";
+import { ThemeSwitch } from "../components/ThemeSwitch";
 import { spacing, radius } from "../theme";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -114,12 +117,44 @@ function AppTabs() {
     residentPlotNo,
     openLoginModal,
   } = useAuth();
-  const { isDark, colors, toggleTheme } = useTheme();
+  const { isDark, colors } = useTheme();
 
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [checking, setChecking] = useState(false);
   const pinInputRef = useRef<AppInputRef>(null);
+
+  // Subtle cross-fade veil on theme switch to soften contrast shift
+  const isFirstRender = useRef(true);
+  const washOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    washOpacity.value = withTiming(0.14, {
+      duration: 90,
+      easing: Easing.out(Easing.quad),
+    });
+    const timer = setTimeout(() => {
+      washOpacity.value = withTiming(0, {
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+      });
+    }, 90);
+    return () => clearTimeout(timer);
+  }, [isDark, washOpacity]);
+
+  const themeWashStyle = useAnimatedStyle(() => ({
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    opacity: washOpacity.value,
+    backgroundColor: isDark ? "#0f172a" : "#f8fafc",
+  }));
 
   useEffect(() => {
     if (!pinModalVisible) return;
@@ -128,19 +163,6 @@ function AppTabs() {
     }, 150);
     return () => clearTimeout(timer);
   }, [pinModalVisible]);
-
-  const themeRotate = useSharedValue(isDark ? 180 : 0);
-
-  useEffect(() => {
-    themeRotate.value = withSpring(isDark ? 180 : 0, {
-      damping: 14,
-      stiffness: 180,
-    });
-  }, [isDark, themeRotate]);
-
-  const themeIconStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${themeRotate.value}deg` }],
-  }));
 
   const handleTogglePress = () => {
     if (isAdmin) {
@@ -168,10 +190,9 @@ function AppTabs() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar style={isDark ? "light" : "dark"} />
+      <StatusBar style={isDark ? "light" : "dark"} animated />
 
       <Tabs
-        key={isDark ? "dark" : "light"}
         screenOptions={{
           animation: "shift",
           sceneStyle: { backgroundColor: colors.background },
@@ -196,25 +217,7 @@ function AppTabs() {
           tabBarInactiveTintColor: colors.muted,
           headerRight: () => (
             <View style={styles.headerActions}>
-              <AnimatedHeaderPill
-                onPress={toggleTheme}
-                accessibilityLabel="Toggle dark or light mode"
-                style={[
-                  styles.themeBtn,
-                  {
-                    backgroundColor: colors.background,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <Animated.View style={themeIconStyle}>
-                  <Ionicons
-                    name={isDark ? "sunny" : "moon"}
-                    size={15}
-                    color={isDark ? "#fbbf24" : colors.primary}
-                  />
-                </Animated.View>
-              </AnimatedHeaderPill>
+              <ThemeSwitch />
 
               <AnimatedHeaderPill
                 onPress={openLoginModal}
@@ -368,6 +371,8 @@ function AppTabs() {
           }}
         />
       </Tabs>
+
+      <Animated.View pointerEvents="none" style={themeWashStyle} />
 
       <PlotLoginModal />
 
@@ -541,14 +546,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     marginRight: 12,
-  },
-  themeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
   },
   pillBtn: {
     flexDirection: "row",

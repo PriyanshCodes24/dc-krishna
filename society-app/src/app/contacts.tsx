@@ -25,31 +25,23 @@ import { ThemeColors, spacing, radius } from "../theme";
 
 const API_URL = `${API_BASE_URL}/useful-numbers`;
 
-type ContactCategory =
-  | "Emergency"
-  | "Society"
-  | "Maintenance"
-  | "Local Services";
+const ROLE_OPTIONS = [
+  "Plumber",
+  "Electrician",
+  "Mistri",
+  "Carpenter",
+  "Painter",
+  "Cable / Internet",
+  "Water Tenker",
+  "Other (Custom)...",
+] as const;
 
 interface UsefulNumber {
   _id: string;
   name: string;
   role: string;
-  category: ContactCategory;
   phone: string;
-  notes?: string;
 }
-
-const CATEGORIES: {
-  value: ContactCategory;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}[] = [
-  { value: "Emergency", label: "Emergency", icon: "warning-outline" },
-  { value: "Society", label: "Society", icon: "shield-checkmark-outline" },
-  { value: "Maintenance", label: "Repairs", icon: "construct-outline" },
-  { value: "Local Services", label: "Services", icon: "bicycle-outline" },
-];
 
 export default function UsefulNumbersScreen() {
   const { isAdmin, adminPin } = useAuth();
@@ -60,41 +52,39 @@ export default function UsefulNumbersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"ALL" | ContactCategory>(
-    "ALL",
-  );
 
   // Admin modal & form states
   const [modalVisible, setModalVisible] = useState(false);
+  const [roleModalVisible, setRoleModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [role, setRole] = useState("");
+  const [selectedRole, setSelectedRole] = useState<string>("Plumber");
+  const [customRole, setCustomRole] = useState("");
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<ContactCategory>("Maintenance");
   const [phone, setPhone] = useState("");
-  const [notes, setNotes] = useState("");
 
-  const roleRef = useRef<AppInputRef>(null);
+  const customRoleRef = useRef<AppInputRef>(null);
   const nameRef = useRef<AppInputRef>(null);
   const phoneRef = useRef<AppInputRef>(null);
-  const notesRef = useRef<AppInputRef>(null);
+
+  const isCustomRole = selectedRole === "Other (Custom)...";
+  const finalRole = isCustomRole ? customRole.trim() : selectedRole;
 
   useEffect(() => {
     if (!modalVisible) return;
     const timer = setTimeout(() => {
-      roleRef.current?.focus();
+      nameRef.current?.focus();
     }, 150);
     return () => clearTimeout(timer);
   }, [modalVisible]);
 
   const resetForm = () => {
     setEditingId(null);
-    setRole("");
+    setSelectedRole("Plumber");
+    setCustomRole("");
     setName("");
-    setCategory("Maintenance");
     setPhone("");
-    setNotes("");
   };
 
   const closeModal = () => {
@@ -110,11 +100,21 @@ export default function UsefulNumbersScreen() {
 
   const openEditModal = (item: UsefulNumber) => {
     setEditingId(item._id);
-    setRole(item.role || "");
+    const existingRole = item.role || "Plumber";
+    const matchedPreset = ROLE_OPTIONS.find(
+      (opt) =>
+        opt !== "Other (Custom)..." &&
+        opt.toLowerCase() === existingRole.toLowerCase(),
+    );
+    if (matchedPreset) {
+      setSelectedRole(matchedPreset);
+      setCustomRole("");
+    } else {
+      setSelectedRole("Other (Custom)...");
+      setCustomRole(existingRole);
+    }
     setName(item.name || "");
-    setCategory(item.category || "Maintenance");
     setPhone(item.phone || "");
-    setNotes(item.notes || "");
     setModalVisible(true);
   };
 
@@ -144,14 +144,14 @@ export default function UsefulNumbersScreen() {
   }, [fetchContacts]);
 
   const handleSave = async () => {
-    const cleanRole = role.trim();
+    const cleanRole = finalRole;
     const cleanName = name.trim();
     const cleanPhone = phone.replace(/[^\d+]/g, "");
 
     if (!cleanRole || !cleanName || !cleanPhone) {
       Alert.alert(
         "Missing Info",
-        "Service/Role, Contact Name, and Phone Number are required.",
+        "Service / Role, Person / Helpline Name, and Phone Number are required.",
       );
       return;
     }
@@ -171,9 +171,7 @@ export default function UsefulNumbersScreen() {
         body: JSON.stringify({
           role: cleanRole,
           name: cleanName,
-          category,
           phone: cleanPhone,
-          notes: notes.trim(),
         }),
       });
 
@@ -235,17 +233,14 @@ export default function UsefulNumbersScreen() {
   const filteredContacts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return contacts.filter((c) => {
-      const matchesCategory =
-        categoryFilter === "ALL" || c.category === categoryFilter;
-      const matchesSearch =
-        !q ||
+      if (!q) return true;
+      return (
         c.role.toLowerCase().includes(q) ||
         c.name.toLowerCase().includes(q) ||
-        c.phone.includes(q) ||
-        (c.notes || "").toLowerCase().includes(q);
-      return matchesCategory && matchesSearch;
+        c.phone.includes(q)
+      );
     });
-  }, [contacts, search, categoryFilter]);
+  }, [contacts, search]);
 
   if (loading && contacts.length === 0) {
     return (
@@ -268,7 +263,7 @@ export default function UsefulNumbersScreen() {
             Useful Numbers
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Vibhag • Emergency & Services
+            Krishna Vibhag • Important Contacts
           </Text>
         </View>
 
@@ -313,41 +308,6 @@ export default function UsefulNumbersScreen() {
         )}
       </View>
 
-      {/* Category Filter Pills */}
-      <View style={styles.filterContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-        >
-          {(
-            [
-              { key: "ALL", label: "All" },
-              { key: "Emergency", label: "Emergency" },
-              { key: "Society", label: "Society" },
-              { key: "Maintenance", label: "Maintenance" },
-              { key: "Local Services", label: "Local Services" },
-            ] as const
-          ).map((tab) => {
-            const active = categoryFilter === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                style={[styles.pill, active && styles.pillActive]}
-                onPress={() => setCategoryFilter(tab.key)}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[styles.pillText, active && styles.pillTextActive]}
-                >
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
       {/* Contacts List */}
       <FlatList
         data={filteredContacts}
@@ -369,8 +329,8 @@ export default function UsefulNumbersScreen() {
             </View>
             <Text style={styles.emptyTitle}>No contacts found</Text>
             <Text style={styles.emptySub}>
-              {search.trim() || categoryFilter !== "ALL"
-                ? "Try clearing your search or switching categories above."
+              {search.trim()
+                ? "Try clearing your search above."
                 : "No emergency or utility numbers have been added yet."}
             </Text>
           </View>
@@ -378,28 +338,13 @@ export default function UsefulNumbersScreen() {
         renderItem={({ item }) => {
           const digits = item.phone.replace(/\D/g, "");
           const hasWhatsApp = digits.length >= 10;
-          const isEmergency = item.category === "Emergency";
 
           return (
             <View style={sharedStyles.card}>
               <View style={styles.cardTop}>
-                <View
-                  style={[
-                    styles.roleBadge,
-                    isEmergency && styles.roleBadgeEmergency,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.roleBadgeText,
-                      isEmergency && { color: colors.danger },
-                    ]}
-                  >
-                    {item.role}
-                  </Text>
+                <View style={styles.roleBadge}>
+                  <Text style={styles.roleBadgeText}>{item.role}</Text>
                 </View>
-
-                <Text style={styles.categoryLabel}>{item.category}</Text>
               </View>
 
               <Text style={styles.name}>{item.name}</Text>
@@ -409,16 +354,9 @@ export default function UsefulNumbersScreen() {
                 <Text style={styles.phoneText}>{item.phone}</Text>
               </View>
 
-              {Boolean(item.notes) && (
-                <Text style={styles.notesText}>{item.notes}</Text>
-              )}
-
               <View style={styles.actionRow}>
                 <TouchableOpacity
-                  style={[
-                    styles.callBtn,
-                    isEmergency && { backgroundColor: colors.danger },
-                  ]}
+                  style={styles.callBtn}
                   activeOpacity={0.85}
                   onPress={() => Linking.openURL(`tel:${item.phone}`)}
                 >
@@ -514,44 +452,30 @@ export default function UsefulNumbersScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.label}>Category *</Text>
-              <View style={styles.catGrid}>
-                {CATEGORIES.map((cat) => {
-                  const selected = category === cat.value;
-                  return (
-                    <TouchableOpacity
-                      key={cat.value}
-                      style={[styles.catCard, selected && styles.catCardActive]}
-                      activeOpacity={0.8}
-                      onPress={() => setCategory(cat.value)}
-                    >
-                      <Ionicons
-                        name={cat.icon}
-                        size={16}
-                        color={selected ? "#ffffff" : colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.catCardText,
-                          selected && styles.catCardTextActive,
-                        ]}
-                      >
-                        {cat.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
               <Text style={styles.label}>Service / Role *</Text>
-              <AppInput
-                ref={roleRef}
-                placeholder="e.g. Plumber, Electrician, Security Gate"
-                value={role}
-                onChangeText={setRole}
-                returnKeyType="next"
-                onSubmitEditing={() => nameRef.current?.focus()}
-              />
+              <TouchableOpacity
+                style={styles.dropdownBtn}
+                onPress={() => setRoleModalVisible(true)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.dropdownText}>{selectedRole}</Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </TouchableOpacity>
+
+              {isCustomRole && (
+                <AppInput
+                  ref={customRoleRef}
+                  placeholder="Write custom service / role..."
+                  value={customRole}
+                  onChangeText={setCustomRole}
+                  returnKeyType="next"
+                  onSubmitEditing={() => nameRef.current?.focus()}
+                />
+              )}
 
               <Text style={styles.label}>Person / Helpline Name *</Text>
               <AppInput
@@ -570,16 +494,6 @@ export default function UsefulNumbersScreen() {
                 keyboardType="phone-pad"
                 value={phone}
                 onChangeText={setPhone}
-                returnKeyType="next"
-                onSubmitEditing={() => notesRef.current?.focus()}
-              />
-
-              <Text style={styles.label}>Notes / Timing (Optional)</Text>
-              <AppInput
-                ref={notesRef}
-                placeholder="e.g. Available 9 AM – 8 PM"
-                value={notes}
-                onChangeText={setNotes}
                 returnKeyType="done"
                 onSubmitEditing={handleSave}
               />
@@ -618,6 +532,73 @@ export default function UsefulNumbersScreen() {
             </View>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Service / Role Selection Dropdown Modal */}
+      <Modal
+        visible={roleModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRoleModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setRoleModalVisible(false)}
+        >
+          <View
+            style={styles.roleModalBox}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.roleModalHeader}>
+              <Text style={styles.modalTitle}>Select Service / Role</Text>
+              <TouchableOpacity onPress={() => setRoleModalVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 350 }}>
+              {ROLE_OPTIONS.map((option) => {
+                const isSelected = selectedRole === option;
+                return (
+                  <TouchableOpacity
+                    key={option}
+                    style={[
+                      styles.optionItem,
+                      isSelected && styles.optionItemActive,
+                    ]}
+                    onPress={() => {
+                      setSelectedRole(option);
+                      setRoleModalVisible(false);
+                      if (option !== "Other (Custom)...") {
+                        setCustomRole("");
+                        setTimeout(() => nameRef.current?.focus(), 120);
+                      } else {
+                        setTimeout(() => customRoleRef.current?.focus(), 120);
+                      }
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.optionText,
+                        isSelected && styles.optionTextActive,
+                      ]}
+                    >
+                      {option}
+                    </Text>
+                    {isSelected && (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={20}
+                        color={colors.primary}
+                      />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );
@@ -696,7 +677,7 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.border,
       borderRadius: radius.md,
       paddingHorizontal: spacing.md,
-      marginBottom: spacing.sm,
+      marginBottom: spacing.md,
     },
     searchIcon: {
       marginRight: 8,
@@ -710,34 +691,6 @@ const createStyles = (colors: ThemeColors) =>
     clearBtn: {
       paddingLeft: 6,
     },
-    filterContainer: {
-      marginBottom: spacing.md,
-    },
-    filterScroll: {
-      flexDirection: "row",
-      gap: spacing.sm,
-    },
-    pill: {
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: radius.full,
-    },
-    pillActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    pillText: {
-      color: colors.textSecondary,
-      fontWeight: "600",
-      fontSize: 13,
-    },
-    pillTextActive: {
-      color: "#ffffff",
-      fontWeight: "700",
-    },
     cardTop: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -750,19 +703,11 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: 3,
       borderRadius: radius.sm,
     },
-    roleBadgeEmergency: {
-      backgroundColor: colors.dangerLight,
-    },
     roleBadgeText: {
       fontSize: 12,
       fontWeight: "800",
       color: colors.primary,
       letterSpacing: 0.2,
-    },
-    categoryLabel: {
-      fontSize: 11.5,
-      fontWeight: "600",
-      color: colors.muted,
     },
     name: {
       fontSize: 16.5,
@@ -780,11 +725,6 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13.5,
       color: colors.textSecondary,
       fontWeight: "600",
-    },
-    notesText: {
-      fontSize: 12.5,
-      color: colors.muted,
-      marginTop: 4,
     },
     actionRow: {
       flexDirection: "row",
@@ -950,36 +890,22 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textSecondary,
       marginBottom: 5,
     },
-    catGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      marginBottom: spacing.md,
-    },
-    catCard: {
-      width: "48.5%",
+    dropdownBtn: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      justifyContent: "space-between",
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.inputBg,
-      paddingHorizontal: 10,
-      paddingVertical: 10,
       borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      backgroundColor: colors.inputBg,
+      marginBottom: spacing.md,
     },
-    catCardActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    catCardText: {
-      fontSize: 12.5,
+    dropdownText: {
+      fontSize: 14,
+      color: colors.text,
       fontWeight: "600",
-      color: colors.textSecondary,
-    },
-    catCardTextActive: {
-      color: "#ffffff",
-      fontWeight: "700",
     },
     modalFooter: {
       flexDirection: "row",
@@ -1018,5 +944,43 @@ const createStyles = (colors: ThemeColors) =>
       color: "#ffffff",
       fontWeight: "700",
       fontSize: 13.5,
+    },
+    roleModalBox: {
+      width: "100%",
+      maxWidth: 400,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      elevation: 12,
+    },
+    roleModalHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingBottom: spacing.sm,
+      marginBottom: spacing.xs,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    optionItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 12,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.md,
+    },
+    optionItemActive: {
+      backgroundColor: colors.primaryLight,
+    },
+    optionText: {
+      fontSize: 14.5,
+      color: colors.text,
+    },
+    optionTextActive: {
+      fontWeight: "700",
+      color: colors.primary,
     },
   });
