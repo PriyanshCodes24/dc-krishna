@@ -66,7 +66,8 @@ router.post("/", requireAdmin, async (req, res) => {
     const normalized = normalizePlotNo(req.body.plotNo || "");
     if (!isValidKrishnaFormat(normalized)) {
       return res.status(400).json({
-        error: "Only Krishna wing plots (A1–A131 or B1–B137) are allowed.",
+        error:
+          "Only Krishna wing plots (B1–B137 or registered Krishna A-series plots) are allowed.",
       });
     }
 

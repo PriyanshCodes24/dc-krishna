@@ -260,13 +260,13 @@ export function PlotLoginModal() {
                 <View>
                   <Text style={styles.subtitle}>
                     Type your Krishna wing house number below (for example: B113
-                    or A5).
+                    or A39).
                   </Text>
 
                   <Text style={styles.fieldLabel}>Your House Number</Text>
                   <AppInput
                     ref={plotInputRef}
-                    placeholder="Example: B113"
+                    placeholder="Example: B113 or A39"
                     autoCapitalize="characters"
                     returnKeyType="next"
                     onSubmitEditing={handleCheckPlot}

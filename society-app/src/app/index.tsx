@@ -61,7 +61,7 @@ const STATUS_LABELS: Record<PlotStatus, string> = {
 
 const parsePlotOrder = (plotNo: string) => {
   const clean = plotNo.trim().toUpperCase();
-  const match = clean.match(/^([A-Z]+)-?(\d+)$/);
+  const match = clean.match(/^([AB])-?(\d+)(?:-\d+)?$/);
   if (!match) return { prefix: clean, num: 0 };
   return { prefix: match[1], num: Number(match[2]) };
 };
@@ -824,11 +824,11 @@ export default function PlotDirectoryScreen() {
               <Text style={styles.label}>Plot Number *</Text>
               <AppInput
                 ref={plotNoRef}
-                placeholder="e.g. B75"
+                placeholder="e.g. B75, A39, or B1-7"
                 value={plotNo}
                 onChangeText={setPlotNo}
                 autoCapitalize="characters"
-                maxLength={6}
+                maxLength={10}
                 returnKeyType="next"
                 onSubmitEditing={() => ownerNameRef.current?.focus()}
               />
@@ -1473,4 +1473,3 @@ const createStyles = (colors: ThemeColors) =>
       lineHeight: 18,
     },
   });
-  

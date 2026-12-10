@@ -72,7 +72,8 @@ router.post("/check-plot", async (req, res) => {
     const plotNo = normalizePlotNo(req.body?.plotNo);
     if (!isValidKrishnaFormat(plotNo)) {
       return res.status(403).json({
-        error: "Only Krishna wing plots (A/B series) are allowed to log in.",
+        error:
+          "This plot is not part of Krishna Vibhag. Only B1–B137 and registered Krishna A-series plot can log in.",
       });
     }
 

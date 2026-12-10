@@ -1,3 +1,15 @@
+const ALLOWED_KRISHNA_A_PLOTS = new Set([
+  "A39",
+  "A40",
+  "A46",
+  "A87-93",
+  "A91",
+  "A100",
+  "A103",
+  "A107",
+  "A131",
+]);
+
 function normalizePlotNo(raw) {
   if (!raw) return "";
   let clean = String(raw).trim().toUpperCase().replace(/\s+/g, "");
@@ -26,21 +38,24 @@ function isValidKrishnaFormat(plotNo) {
   const normalized = normalizePlotNo(plotNo);
   if (!normalized) return false;
 
-  // Matches prefix + single number or range: e.g. A39, A131, A87-93, B75, B1-7, B132-135
-  const match = normalized.match(/^([AB])(\d{1,3})(?:-(\d{1,3}))?$/);
+  // A wing: ONLY the 9 specific Krishna Vibhag plots are allowed
+  if (normalized.startsWith("A")) {
+    return ALLOWED_KRISHNA_A_PLOTS.has(normalized);
+  }
+
+  // B wing: B1 to B137 (single plot or merged range like B1-7, B132-135)
+  const match = normalized.match(/^B(\d{1,3})(?:-(\d{1,3}))?$/);
   if (!match) return false;
 
-  const wing = match[1];
-  const startNum = Number(match[2]);
-  const endNum = match[3] ? Number(match[3]) : startNum;
+  const startNum = Number(match[1]);
+  const endNum = match[2] ? Number(match[2]) : startNum;
 
   if (startNum < 1 || endNum < startNum) return false;
-
-  const maxPlot = wing === "A" ? 131 : 137;
-  return endNum <= maxPlot;
+  return endNum <= 137;
 }
 
 module.exports = {
+  ALLOWED_KRISHNA_A_PLOTS,
   normalizePlotNo,
   isValidKrishnaFormat,
 };
