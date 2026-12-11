@@ -4,20 +4,21 @@
 ## 1. Project Identity & Purpose
 - **App Name:** DC Krishna (`com.dckrishna.societyapp`, slug: `dc-krishna`)
 - **Community:** Krishna Parivaar, Dharti City (Gujarat, India)
-- **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for the **Krishna wing** (`A1–A50`, `B1–B130`), designed to be clear and accessible for residents (including older residents) alongside efficient workflows for Committee Admins.
-  - **Residents:** Sign in with their Plot No (`PlotLoginModal`, verified via last 4 digits of registered mobile + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, browse useful society/helpline numbers with 1-tap Call/WhatsApp, and submit/track private suggestions.
-  - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage useful numbers, manage suggestions, and reset plot passwords.
+- **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for **Krishna Parivaar** (`B1–B137` including merged ranges, plus the 9 registered Krishna A-series houses: `A39`, `A40`, `A46`, `A87-93`, `A91`, `A100`, `A103`, `A107`, `A131`), designed to be clear and accessible for residents (including older residents) alongside efficient workflows for Committee Admins.
+  - **Residents:** Sign in with their Plot No (`PlotLoginModal` with live plot/owner search dropdown, verified via a single-use **6-digit Committee Setup Code** sent on WhatsApp + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, browse useful society/helpline numbers with 1-tap Call/WhatsApp, and submit/track private suggestions.
+  - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots (auto-opening WhatsApp with the generated 6-digit setup code), issue/reset setup codes on demand, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage useful numbers, and manage suggestions.
 
 ---
 
 ## 2. System Architecture & Tech Stack
 - **Frontend:** React Native `0.88.1`, Expo SDK 58 (`expo-router`), TypeScript (`moduleResolution: "bundler"`), `react-native-reanimated`, `@expo/vector-icons` (`Ionicons`), `@react-native-community/datetimepicker`, `@react-native-async-storage/async-storage`, `socket.io-client`, `expo-print`, `expo-sharing`, `expo-file-system`, `react-native-blob-util`, `expo-notifications`, `expo-updates`, `expo-status-bar`, `expo-constants`, and `react-native-safe-area-context`.
-- **Backend:** Node.js (`http` server wrapper), Express.js, Mongoose, and `socket.io` (uses built-in Node `crypto` for `scrypt` password hashing and HMAC session tokens, plus `jsonwebtoken` for resident auth).
+- **Backend:** Node.js (`http` server wrapper), Express.js, Mongoose, and `socket.io` (uses built-in Node `crypto` for `crypto.randomInt` 6-digit setup codes, `scrypt` password hashing, and HMAC session tokens, plus `jsonwebtoken` for resident auth).
 - **Database:** MongoDB Atlas
 - **Hosting & Builds:**
   - **Live Backend API & Socket.IO Server:** `https://dc-krishna.onrender.com` (REST base imported from `../config/api` as `API_BASE_URL` = `https://dc-krishna.onrender.com/api`; Socket.IO URL derived via `API_BASE_URL.replace(/\/api\/?$/, "")`; Render free tier cold start takes ~30–50s after 15m idle).
   - **Expo Account / EAS Project:** `@dc-krishna/dc-krishna` (Project ID: `b03f2a7b-9be0-4999-ad5b-a4d0bbf7f37a`; team members like `dhruval77` must be added to `@dc-krishna` on `expo.dev` or log in via `@dc-krishna` to publish OTA updates).
   - **OTA Update Channel:** `preview`
+  - **Local Dev Shortcut:** `.vscode/tasks.json` defines compound task `Start DC-Krishna` (bound to `Ctrl+N`) running `node --watch server.js` and `npx expo start` in parallel split terminals.
 
 ---
 
@@ -25,29 +26,31 @@
 ```text
 DC-Krishna/
 ├── CONTEXT.md
-├── ROADMAP.md                  # Completed V2/V2.1/V2.2 milestones & V3 launch plan
+├── ROADMAP.md                  # Completed V2/V2.1/V2.2 milestones & V2.3/V3 launch plan
+├── .vscode/
+│   └── tasks.json              # Parallel "Start DC-Krishna" task (backend + frontend, bound to Ctrl+N)
 ├── backend/
 │   ├── server.js               # HTTP + Socket.IO + Express entry point & route mounting
 │   ├── middleware/
 │   │   ├── adminAuth.js        # Validates x-admin-pin header against process.env.ADMIN_PIN
 │   │   └── residentAuth.js     # Verifies Authorization: Bearer <token> & attaches req.resident.plotNo
 │   ├── models/
-│   │   ├── Plot.js             # Plot schema (nested owner/tenant, plotStatus, vehicles[], passwordHash)
+│   │   ├── Plot.js             # Plot schema (owner/tenant, plotStatus, vehicles[], passwordHash, setupCode, resetRequested)
 │   │   ├── Event.js            # Meeting/event & RSVP schema
 │   │   ├── Receipt.js          # Maintenance/donation receipt schema (plot normalization, min amount, collector, index)
 │   │   ├── Poll.js             # Community poll schema (options array with per-plot votes tracking)
-│   │   ├── UsefulNumber.js     # Useful numbers schema (role, name, phone)
+│   │   ├── UsefulNumber.js     # Useful numbers schema (name, role, category, phone, notes)
 │   │   └── Suggestion.js       # Private suggestion schema (plotNo, category, message, status, adminReply)
 │   ├── routes/
-│   │   ├── auth.js             # /verify-pin, /check-plot, /setup-password, /login, /reset-plot-password
-│   │   ├── plots.js            # GET /api/plots (role-scoped privacy), POST/PUT/DELETE (requireAdmin)
+│   │   ├── auth.js             # /verify-pin, /check-plot, /setup-password, /login, /request-reset, /generate-setup-code, /reset-plot-password
+│   │   ├── plots.js            # GET /api/plots (role-scoped privacy), POST (auto-generates setupCode), PUT/DELETE (requireAdmin)
 │   │   ├── events.js           # GET /api/events (open), PATCH /:id/rsvp (requireResident), POST (requireAdmin)
 │   │   ├── receipts.js         # GET /api/receipts (role-scoped), POST (requireAdmin + generatedBy), DELETE /:id + Socket.IO
 │   │   ├── polls.js            # GET /api/polls, atomic POST /:id/vote (resident), POST/PATCH/DELETE (admin) + Socket.IO
 │   │   ├── usefulNumbers.js    # GET /api/useful-numbers, POST/PUT/DELETE (requireAdmin)
 │   │   └── suggestions.js      # Scoped GET /api/suggestions, POST (resident), PATCH (admin) + Socket.IO (no delete)
 │   └── utils/
-│       └── plotHelper.js       # normalizePlotNo() ("b-075" -> "B75") & isValidKrishnaFormat() (A/B series)
+│       └── plotHelper.js       # normalizePlotNo() ("39-A" -> "A39", "75" -> "B75") & isValidKrishnaFormat() (B1-B137 + 9 A-plots)
 └── society-app/
     ├── .env                    # Local env: EXPO_PUBLIC_API_URL=[https://dc-krishna.onrender.com/api](https://dc-krishna.onrender.com/api)
     ├── app.json                # Expo config ("DC Krishna", #0c1b33 splash/icon, plugins, projectId)
@@ -57,24 +60,26 @@ DC-Krishna/
     └── app/
         ├── (tabs)/
         │   ├── _layout.tsx       # Root Tabs, ThemeSwitch header toggle, plot login/PIN pills, PIN modal, cross-fade veil, OTA
-        │   ├── index.tsx         # Plot Directory (search, occupancy filters, call/WhatsApp, friendly status labels, CRUD)
+        │   ├── index.tsx         # Plot Directory (search, occupancy filters, XXXXX XXXXX phone format, WhatsApp code handoff, CRUD)
         │   ├── events.tsx        # Meetings & Invites (filters, calendar badges, RSVP, reminders, publish modal)
         │   ├── receipts.tsx      # Maintenance Receipts (PDF download/share, plot/admin views, totals, create & delete)
         │   ├── polls.tsx         # Society Polls (1 vote/plot, live progress bars, Socket.IO sync, admin controls)
-        │   ├── contacts.tsx      # Useful Numbers Directory (search, 1-tap Call/WhatsApp, role dropdown + admin CRUD)
-        │   └── suggestions.tsx   # Private Suggestion Box (status & locked committee replies)
+        │   ├── suggestions.tsx   # Private Suggestion Box (status & locked committee replies)
+        │   └── contacts.tsx      # Useful Numbers Directory (search, category filters, 1-tap Call/WhatsApp + admin CRUD)
         ├── components/
         │   ├── AppInput.tsx          # Theme-aware TextInput wrapper (legible text & placeholders in Light & Dark modes)
-        │   ├── PlotLoginModal.tsx    # Theme-aware 2-step Krishna plot login / claim modal + themed notice popup
+        │   ├── PlotLoginModal.tsx    # 2-step plot login w/ live search dropdown, 6-digit setup code, reset request & notice modal
         │   ├── ThemeSwitch.tsx       # Spring-animated Sun/Moon pill switch with press detent, glow halo & icon rotation
         │   ├── ThemedText.tsx        # ThemeContext-backed text helper with RN 0.88 string fontWeights & ThemeColors
         │   └── ThemedView.tsx        # ThemeContext-backed view helper with lightColor/darkColor overrides & ThemeColors
         ├── context/
-        │   ├── AuthContext.tsx       # Resident token/plot session + Committee Admin PIN unlock/lock state
+        │   ├── AuthContext.tsx       # Resident token/plot session (setupCode activation) + Committee Admin PIN unlock/lock state
         │   └── ThemeContext.tsx      # Light/Dark theme state, persistent AsyncStorage preference, ThemeColors, sharedStyles
         ├── services/
         │   ├── pdfReceipt.ts         # Receipt HTML-to-PDF letterhead, 1-tap Android MediaStore Downloads save & Share
         │   └── reminders.ts          # Local scheduled notifications with Expo Go safe fallback
+        ├── utils/
+        │   └── formatPhone.ts        # formatPhoneDisplay(), formatPhoneInput(), formatContactPhoneInput() ("XXXXX XXXXX")
         ├── config/
         │   └── api.ts                # Exports API_BASE_URL (with Render fallback for EAS OTA builds)
         └── theme.ts                  # lightColors, darkColors, ThemeColors, spacing, radius, typography, createSharedStyles
@@ -94,44 +99,44 @@ DC-Krishna/
 * Admin PIN pill showing `Admin` (unlocked) or `PIN` (locked); opening when locked displays the Committee Admin PIN modal (`4–6` digit PIN checked via `unlockAdmin`).
 
 
-* **Theme Transition & OTA Updates:** Updates theme colors smoothly without forcing a full `<Tabs>` tree remount (no `key={isDark ? ...}` reset), paired with a subtle cross-fade overlay (`themeWashStyle`) on `isDark` changes and animated `StatusBar`. In non-dev builds when `Updates.isEnabled` is true, checks `Updates.checkForUpdateAsync()` on mount and on `AppState` becoming `"active"`, offering an `Update Now` reload prompt when an update is downloaded.
+* **Theme Transition & OTA Updates:** Updates theme colors smoothly without forcing a full `<Tabs>` tree remount, paired with a subtle cross-fade overlay (`themeWashStyle`) on `isDark` changes and animated `StatusBar`. In non-dev builds when `Updates.isEnabled` is true, checks `Updates.checkForUpdateAsync()` on mount and on `AppState` becoming `"active"`, offering an `Update Now` reload prompt when an update is downloaded.
+
+### Login & Plot Activation (`app/components/PlotLoginModal.tsx`)
+
+* **Step 1 — Live Search Dropdown:** Fetches registered plots on open and filters up to 6 matching suggestions by `plotNo` or `owner.name` as the resident types; tapping a row selects that plot and advances immediately to Step 2.
+* **Step 2A — First-Time Activation:** Prompts for the **6-Digit Committee Setup Code** (sent via WhatsApp by a Committee Admin) and a new password (min 4 characters), calling `POST /auth/setup-password` which verifies and clears `setupCode`. Includes a *"Didn't get a WhatsApp code? Request from Committee"* link.
+* **Step 2B — Returning Login & Forgot Password:** Prompts for password (`POST /auth/login`) and includes a *"Forgot Password / Mobile Number Changed?"* link (`POST /auth/request-reset`) that flags `resetRequested: true` on the plot for Committee Admins.
 
 ### Plot Directory (`app/(tabs)/index.tsx`)
 
-* **Sorting:** Natural alphanumeric sorting via `parsePlotOrder` (splits leading letters and trailing numbers, e.g., `B2` before `B10`).
-* **Search & Filters:** Searches `plotNo`, `owner.name`, `tenant.name`, and permitted `owner.phone` values; filters by `All Plots`, `Occupied`, or `Open Plots`.
-* **Contact & Privacy:** Displays `Call` (`tel:`) and `WhatsApp` (`https://wa.me/91...`) actions for permitted contacts; backend (`plots.js`) and UI restrict private owner details and `Open Plot` contact details to Committee Admins (`x-admin-pin`).
-* **Statuses & Admin CRUD:** Backend stores canonical enums (`Occupied - Owner`, `Occupied - Tenant`, `Vacant House`, `Open Plot`) while UI cards and the Register/Edit Plot modal display clear resident-friendly labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`) via `STATUS_LABELS` and `PLOT_STATUS_OPTIONS`. Supports add/edit (`POST` / `PUT`) and delete (`DELETE`) modals; `On Rent` requires tenant name and 10-digit mobile number.
+* **Validation & Sorting:** Backend (`utils/plotHelper.js`) enforces `B1–B137` (single plots and merged ranges like `B1-7`, `B132-135`) and the 9 Krishna Parivaar A-series plots (`A39`, `A40`, `A46`, `A87-93`, `A91`, `A100`, `A103`, `A107`, `A131`), normalizing trailing `-A`/`-B` suffixes into prefixes. Frontend sorts naturally via `parsePlotOrder`.
+* **Search, Filters & Phone Formatting:** Searches `plotNo`, `owner.name`, `tenant.name`, and permitted `owner.phone` values; filters by `All Plots`, `Occupied`, or `Open Plots`. Displays phone numbers formatted as `XXXXX XXXXX` via `formatPhoneDisplay` and formats live input via `formatPhoneInput`.
+* **Automated WhatsApp Setup Code Handoff:** Adding a new plot (`POST /plots`) returns a generated 6-digit `setupCode` and automatically opens WhatsApp (`https://wa.me/91...`) to the resident (Tenant if `Occupied - Tenant`, otherwise Owner) with a pre-filled Krishna Parivaar activation message. Admin plot cards also show a **Reset Requested** alert badge when flagged by a resident and a 1-tap **Code** button (`POST /auth/reset-plot-password`) to issue a fresh 6-digit code via WhatsApp.
+* **Statuses & Admin CRUD:** Backend stores canonical enums (`Occupied - Owner`, `Occupied - Tenant`, `Vacant House`, `Open Plot`) while UI cards and the Register/Edit Plot modal display clear resident-friendly labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`).
 
 ### Meetings & Invites (`app/(tabs)/events.tsx`)
 
 * **Feed & Filters:** Sorted newest-first by `eventDate`; filterable by `All`, `Upcoming`, `Meetings`, and `Events`.
 * **Resident Actions:** Toggle plot RSVP (`PATCH /events/:id/rsvp`) showing attending plot chips (highlighting the signed-in plot) and schedule reminders via `scheduleEventReminder`.
-* **Admin Publish:** Modal (`POST /events`) supporting `Meeting` or `Event`, title, agenda/description, venue, and native date/time pickers (`@react-native-community/datetimepicker`).
+* **Admin Publish:** Modal (`POST /events`) supporting `Meeting` or `Event`, title, agenda/description, venue, and native date/time pickers.
 
 ### Maintenance Receipts (`app/(tabs)/receipts.tsx`)
 
-* **Access & Server-Side Privacy:** Accessible when signed in as a resident with `residentPlotNo` or unlocked as Committee Admin; otherwise prompts sign-in via `PlotLoginModal`. `GET /api/receipts` enforces server-side filtering (supporting multi-plot JWT claims and `x-plot-no`) so residents receive only their own plot's receipts while Committee Admins receive the full society ledger.
-* **Resident vs. Admin View:** Residents see receipts matching their `residentPlotNo`. Admins see all receipts, a financial summary strip (`Total Recorded` or filtered plot total + receipt count), search input, and `All Receipts` / `My Plot` filter pills.
-* **PDF, Creation & Deletion:** Supports 1-tap direct Android `Downloads/` PDF saving (`downloadReceiptPdf` via `react-native-blob-util` + `MediaStore`, with `StorageAccessFramework` fallback in Expo Go) and sharing (`generateAndShareReceipt`). Admins issue receipts (`POST /receipts`) with preset or custom purposes, amount (`min: 1`), payment mode (`Cash`, `UPI`, `Cheque`, `Bank Transfer`), required collector (`generatedBy`), and optional transaction/cheque reference, and can delete erroneous receipts (`DELETE /api/receipts/:id`) with a confirmation dialog and `receipts:updated` Socket.IO event broadcast.
+* **Access & Server-Side Privacy:** Accessible when signed in as a resident with `residentPlotNo` or unlocked as Committee Admin; `GET /api/receipts` enforces server-side filtering so residents receive only their own plot's receipts while Committee Admins receive the full society ledger.
+* **PDF, Creation & Deletion:** Supports 1-tap direct Android `Downloads/` PDF saving (`downloadReceiptPdf` via `react-native-blob-util` + `MediaStore`, with `StorageAccessFramework` fallback in Expo Go) and sharing (`generateAndShareReceipt`). Admins issue receipts (`POST /receipts`) with required collector (`generatedBy`) and can delete erroneous receipts (`DELETE /api/receipts/:id`) with `receipts:updated` Socket.IO broadcast.
 
 ### Society Polls (`app/(tabs)/polls.tsx`)
 
-* **Voting Model:** Atomic one vote per plot (`POST /polls/:id/vote` with Bearer token using `$pull` + `$addToSet` to avoid Mongoose `VersionError`); allows switching votes on open polls, computing percentage and plot vote counts live.
-* **Filters & Real-Time Sync:** Filter by `All Polls`, `Open`, `Closed`, or `My Votes`. Listens to `polls:updated` over Socket.IO (`created`, `updated`, `deleted`) with a `15s` fallback poll refresh.
-* **Admin Controls:** Create polls (`POST /polls`) with `2–5` options (including `Yes / No` and `Agree / Disagree` quick presets), toggle open/closed (`PATCH /polls/:id/toggle-close`), and delete polls (`DELETE /polls/:id`).
+* **Voting Model & Real-Time Sync:** Atomic one vote per plot (`POST /polls/:id/vote` with Bearer token using `$pull` + `$addToSet`), allowing vote switching on open polls with live progress bars, `polls:updated` Socket.IO sync, and Admin create/close/delete controls.
 
 ### Useful Numbers Directory (`app/(tabs)/contacts.tsx`)
 
-* **Streamlined Directory & Search:** Publicly readable society & helpline directory (`/api/useful-numbers`) with instant search across service/role, person/helpline name, and phone number (category filter pills and notes fields intentionally omitted to keep cards clean and scannable).
-* **1-Tap Actions:** Displays `Call <phone>` (`tel:`) on all entries and `WhatsApp` (`https://wa.me/...`, auto-prefixing `91` for 10-digit Indian mobile numbers) when the number has 10+ digits.
-* **Admin CRUD & Role Dropdown:** Committee Admins (`x-admin-pin`) can add, edit, and delete entries using a preset `Service / Role` dropdown (`Plumber`, `Electrician`, `Mistri / Mason`, `Carpenter`, `Painter`, `Cable / Internet`, `Water Supply / Borewell`, `Security Gate`, `Sweeper / Housekeeping`, `Police / Emergency`, plus `Other (Custom)...` with inline custom input).
+* **Directory & Category Filters:** Publicly readable society & helpline directory (`/api/useful-numbers`) sorted by category priority (`Emergency`, `Society`, `Maintenance`, `Local Services`), with instant search and category filter pills.
+* **1-Tap Actions & Formatting:** Displays formatted phone numbers (`formatPhoneDisplay`) with `Call <phone>` (`tel:`) on all entries and `WhatsApp` (`https://wa.me/91...`) for 10+ digit numbers (auto-hidden for short helplines like `100` or `108`). Committee Admins (`x-admin-pin`) can add, edit, and delete entries with live `formatContactPhoneInput` formatting.
 
 ### Private Suggestion Box (`app/(tabs)/suggestions.tsx`)
 
-* **Privacy & Categories:** Scoped on backend and frontend to the submitting plot and Committee Admins across `Water`, `Streetlight`, `Cleanliness`, `Security`, and `Other`.
-* **Status & Replies:** Statuses (`Received`, `In Progress`, `Resolved`) filterable via status pills, with admin search across plot, category, and message. Admins can update status and save/edit/cancel an official committee reply (locked once saved until `Edit Reply` is tapped).
-* **Real-Time Sync:** Listens to `suggestions:updated` over Socket.IO (filtered to admin or matching `residentPlotNo`) with a `20s` fallback refresh.
+* **Privacy & Real-Time Sync:** Scoped to the submitting plot and Committee Admins across `Water`, `Streetlight`, `Cleanliness`, `Security`, and `Other` with `Received`, `In Progress`, and `Resolved` statuses, locked committee replies, and `suggestions:updated` Socket.IO sync.
 
 ---
 
@@ -144,7 +149,7 @@ DC-Krishna/
 * `backend/models/UsefulNumber.js`, `backend/routes/usefulNumbers.js`, `app/(tabs)/contacts.tsx`
 * `backend/models/Suggestion.js`, `backend/routes/suggestions.js`, `app/(tabs)/suggestions.tsx`
 * `backend/routes/auth.js`, `backend/middleware/adminAuth.js`, `backend/middleware/residentAuth.js`, `backend/utils/plotHelper.js`
-* `theme.ts`, `config/api.ts`, `context/AuthContext.tsx`, `context/ThemeContext.tsx`, `components/AppInput.tsx`, `components/PlotLoginModal.tsx`, `components/ThemeSwitch.tsx`, `components/ThemedText.tsx`, `components/ThemedView.tsx`
+* `theme.ts`, `config/api.ts`, `utils/formatPhone.ts`, `context/AuthContext.tsx`, `context/ThemeContext.tsx`, `components/AppInput.tsx`, `components/PlotLoginModal.tsx`, `components/ThemeSwitch.tsx`, `components/ThemedText.tsx`, `components/ThemedView.tsx`
 
 
 * **Meetings, Event Invites & UI Typography Polish (Dhruval):**
@@ -163,34 +168,26 @@ DC-Krishna/
 
 * **Shared Tokens (`theme.ts`):**
 * `lightColors` and `darkColors` (`background: "#0b1120"`, `card: "#162032"`, `primary: "#60a5fa"`, `primaryLight: "#172554"`, `accent: "#3b82f6"`, `success: "#34d399"`, `successLight: "#052e16"`, `warning: "#fbbf24"`, `warningLight: "#451a03"`, `danger: "#f87171"`, `dangerLight: "#450a0a"`, `text: "#f8fafc"`, `textSecondary: "#cbd5e1"`, `muted: "#94a3b8"`, `border: "#293548"`, `inputBg: "#0f172a"`).
-* `typography` exports `screenTitle` (`22px / 800`, `-0.35` letter-spacing, `28` line-height), `screenSubtitle` (`12.5px / 500`, `17` line-height), `modalTitle` (`17px / 700`, `-0.2` letter-spacing), `modalSubtitle` (`12px / 500`), `sectionHeading` (`11px / 800`, `0.7` letter-spacing, uppercase), `cardTitle` (`16.5px / 700`, `-0.15` letter-spacing, `22` line-height), `body` (`14px / 400`, `21` line-height), `label` (`12.5px / 600`, `17` line-height), `badge` (`11.5px / 700`, `0.2` letter-spacing), and `button` (`13.5px / 700`, `0.15` letter-spacing) with `as const` literals.
-* Combine with `spacing` and `radius` inside `createStyles(colors: ThemeColors)` via `useMemo(() => createStyles(colors), [colors])`.
+* Combine `colors`, `typography`, `spacing`, and `radius` inside `createStyles(colors: ThemeColors)` via `useMemo(() => createStyles(colors), [colors])`.
 
 
 * **Theme & TypeScript Rules (RN `0.88.1`):**
-* Use `colors.*` tokens for all surfaces, borders, text, and semantic states. Use alpha tints (`${tint}1F`) for dynamic category icon containers so dark mode stays legible.
-* Use `<AppInput>` instead of raw `<TextInput>` for Android placeholder/text legibility.
+* Use `colors.*` tokens for all surfaces, borders, text, and semantic states, and `<AppInput>` instead of raw `<TextInput>` for Android placeholder/text legibility.
 * Avoid spreading `StyleSheet.absoluteFillObject` inside `StyleSheet.create` or inline Reanimated style arrays—specify `position: "absolute"`, `top: 0`, `right: 0`, `bottom: 0`, `left: 0` explicitly.
 * Return array expressions `[pressed && styles.pressed]` instead of bare `pressed && styles.pressed` in `Pressable` `style` callbacks.
-* Keep `society-app/` free of leftover Expo starter template files referencing `@/constants/theme` or `@/hooks/use-theme`.
 
 
-* **API & Backend Resiliency:** Parse responses safely (`parseJsonSafe` or `res.text()` + `JSON.parse` inside `try/catch`) to surface clear messages during Render cold starts or `404` routes.
+* **API & Backend Resiliency:** Parse responses safely (`res.text()` + `JSON.parse` inside `try/catch`) to surface clear messages during Render cold starts or `404` routes.
 * **Layout & Keyboard Quirks:** Never nest `FlatList` inside `ScrollView`; wrap screens with inline reply inputs in `KeyboardAvoidingView`; skip custom Android notification channels in Expo Go (`Constants.appOwnership === "expo"`).
-* **Terminology:** Keep `"Plot"` terminology in resident-facing labels until the society committee approves switching to `"House"`.
+* **Terminology:** Use **Krishna Parivaar** for the community name and keep `"Plot"` terminology in resident-facing labels until the society committee approves switching to `"House"`.
 
 ---
 
 ## 7. Completed & Upcoming Roadmap
 
-* **Completed (V2, V2.1 & V2.2 Partial):** Light/dark mode theming + refined dark palette (`#0b1120` / `#162032`) & cross-fade transition veil + spring-animated sliding `ThemeSwitch` (Sun/Moon with halo & detent) + refactored `ThemedText`/`ThemedView` + starter template cleanup + dark `PlotLoginModal` & notice modal, DC Krishna branding/icon, animated tab icons/PIN modal, role-scoped Plot Directory privacy + natural plot sorting + simplified occupancy labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`), Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking (`generatedBy`) + admin receipt deletion (`DELETE /api/receipts/:id`) + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Useful Numbers Directory (`contacts.tsx`) with 1-tap Call/WhatsApp and preset `Service / Role` dropdown CRUD, Private Suggestion Box, OTA update checks, and unified `typography` + pill CTA styling across screens.
+* **Completed (V2, V2.1 & V2.2):** Light/dark mode theming + refined dark palette (`#0b1120` / `#162032`) + spring-animated sliding `ThemeSwitch`, DC Krishna & **Krishna Parivaar** branding, 6-digit setup codes with automated WhatsApp handoff + resident reset requests, live plot/owner search dropdown in `PlotLoginModal`, Krishna Parivaar plot validation (`B1–B137` + 9 A-wing allowlist), `XXXXX XXXXX` phone formatting (`formatPhone.ts`), Useful Numbers directory (`contacts.tsx`), role-scoped Plot Directory privacy, Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking + admin deletion + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Private Suggestion Box, OTA update checks, and `Ctrl+N` dual-server dev task.
 * **Upcoming (Tracked in `ROADMAP.md`):**
-1. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A12 ▾`) and deduplicate poll votes by verified mobile number.
-2. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
-3. **Admin Plot Password Reset UI:** 1-tap Reset Password action for Committee Admins on claimed plot cards.
-
-
-
-```
-
-```
+1. **Custom Themed Alert Boxes:** Replace native `Alert.alert` popups across all screens with a unified theme-aware custom alert modal.
+2. **Gujarati & English Language Selection:** Add persistent bilingual support (`English` / `ગુજરાતી`) across navigation, labels, status badges, and prompts.
+3. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A39 ▾`) and deduplicate poll votes by verified mobile number.
+4. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
