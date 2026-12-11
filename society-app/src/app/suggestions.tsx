@@ -23,6 +23,7 @@ import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput } from "../components/AppInput";
+import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/suggestions`;
 const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
@@ -85,6 +86,7 @@ export default function SuggestionsScreen() {
     openLoginModal,
   } = useAuth();
   const { colors, sharedStyles } = useTheme();
+  const { showAlert } = useAlert();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -221,7 +223,7 @@ export default function SuggestionsScreen() {
 
   const handleSubmitSuggestion = async () => {
     if (!isResidentLoggedIn || !residentToken) {
-      Alert.alert(
+      showAlert(
         "Sign In Required",
         "Please sign in with your Plot No to send a private suggestion.",
         [
@@ -233,7 +235,7 @@ export default function SuggestionsScreen() {
     }
 
     if (!message.trim()) {
-      Alert.alert("Missing Details", "Please write your suggestion first.");
+      showAlert("Missing Details", "Please write your suggestion first.");
       return;
     }
 
@@ -262,12 +264,12 @@ export default function SuggestionsScreen() {
           prev.some((s) => s._id === created._id) ? prev : [created, ...prev],
         );
       }
-      Alert.alert(
+      showAlert(
         "Suggestion Sent",
         "Your private suggestion has been sent to the Krishna Wing Committee.",
       );
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      showAlert("Error", err.message);
     } finally {
       setSubmitting(false);
     }
@@ -302,7 +304,7 @@ export default function SuggestionsScreen() {
         );
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      showAlert("Error", err.message);
     } finally {
       setSavingId(null);
     }
@@ -317,7 +319,7 @@ export default function SuggestionsScreen() {
     ).trim();
 
     if (!trimmedReply) {
-      Alert.alert("Empty Reply", "Please type a response before saving.");
+      showAlert("Empty Reply", "Please type a response before saving.");
       return;
     }
 
@@ -353,7 +355,7 @@ export default function SuggestionsScreen() {
         }));
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      showAlert("Error", err.message);
     } finally {
       setSavingId(null);
     }
@@ -362,7 +364,7 @@ export default function SuggestionsScreen() {
   const handleDeleteSuggestion = (item: Suggestion) => {
     if (!isAdmin) return;
 
-    Alert.alert(
+    showAlert(
       "Delete Suggestion?",
       `Are you sure you want to delete this ${item.category} suggestion from Plot ${item.plotNo}? This cannot be undone.`,
       [
@@ -385,7 +387,7 @@ export default function SuggestionsScreen() {
               }
               setSuggestions((prev) => prev.filter((s) => s._id !== item._id));
             } catch (err: any) {
-              Alert.alert("Error", err.message);
+              showAlert("Error", err.message);
             } finally {
               setSavingId(null);
             }

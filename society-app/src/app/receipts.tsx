@@ -26,6 +26,7 @@ import { useTheme } from "../context/ThemeContext";
 import { AppInput, AppInputRef } from "../components/AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
 import { API_BASE_URL } from "../config/api";
+import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/receipts`;
 
@@ -68,6 +69,7 @@ export default function ReceiptsScreen() {
   const residentName: string | undefined = auth.residentName;
 
   const { colors, sharedStyles } = useTheme();
+  const { showAlert } = useAlert();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -202,7 +204,7 @@ export default function ReceiptsScreen() {
     const numericAmount = Number(amount.trim());
 
     if (!cleanPlot || !cleanPayer || !amount.trim() || !cleanCollector) {
-      Alert.alert(
+      showAlert(
         "Missing Info",
         "Plot No, Payer Name, Amount, and Collected By are required.",
       );
@@ -210,7 +212,7 @@ export default function ReceiptsScreen() {
     }
 
     if (Number.isNaN(numericAmount) || numericAmount <= 0) {
-      Alert.alert(
+      showAlert(
         "Invalid Amount",
         "Please enter a valid amount greater than ₹0.",
       );
@@ -218,7 +220,7 @@ export default function ReceiptsScreen() {
     }
 
     if (!finalPurpose) {
-      Alert.alert("Missing Info", "Please enter a custom purpose.");
+      showAlert("Missing Info", "Please enter a custom purpose.");
       return;
     }
 
@@ -257,12 +259,12 @@ export default function ReceiptsScreen() {
       setCreateModalVisible(false);
       resetForm();
       fetchReceipts();
-      Alert.alert(
+      showAlert(
         "Receipt Saved",
         `Receipt ${saved.receiptNo || ""} for Plot ${cleanPlot} has been saved.`,
       );
     } catch (err: any) {
-      Alert.alert("Could Not Save", err.message || "Please try again.");
+      showAlert("Could Not Save", err.message || "Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -272,7 +274,7 @@ export default function ReceiptsScreen() {
     if (!isAdmin) return;
 
     const rcpLabel = receipt.receiptNo ? ` (${receipt.receiptNo})` : "";
-    Alert.alert(
+    showAlert(
       "Delete Receipt?",
       `Are you sure you want to delete Receipt${rcpLabel} for Plot ${receipt.plotNo} (₹${receipt.amount.toLocaleString("en-IN")})? This cannot be undone.`,
       [
@@ -306,10 +308,7 @@ export default function ReceiptsScreen() {
 
               setReceipts((prev) => prev.filter((r) => r._id !== receipt._id));
             } catch (err: any) {
-              Alert.alert(
-                "Could Not Delete",
-                err.message || "Please try again.",
-              );
+              showAlert("Could Not Delete", err.message || "Please try again.");
             } finally {
               setDeletingReceiptId(null);
             }
@@ -324,10 +323,11 @@ export default function ReceiptsScreen() {
     try {
       await downloadReceiptPdf(receipt);
     } catch (err: any) {
-      Alert.alert("Download Failed", err.message || "Could not save PDF.");
+      showAlert("Download Failed", err.message || "Could not save PDF.");
     } finally {
       setBusyReceiptId(null);
     }
+    showAlert;
   };
 
   const handleShare = async (receipt: Receipt) => {
@@ -335,7 +335,7 @@ export default function ReceiptsScreen() {
     try {
       await generateAndShareReceipt(receipt);
     } catch (err: any) {
-      Alert.alert("Share Failed", err.message || "Could not share PDF.");
+      showAlert("Share Failed", err.message || "Could not share PDF.");
     } finally {
       setBusyReceiptId(null);
     }

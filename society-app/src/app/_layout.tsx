@@ -6,7 +6,6 @@ import {
   Modal,
   View,
   StyleSheet,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   AppState,
@@ -25,6 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
+import { AlertProvider, useAlert } from "../context/AlertContext";
 import { AppInput, AppInputRef } from "../components/AppInput";
 import { PlotLoginModal } from "../components/PlotLoginModal";
 import { ThemeSwitch } from "../components/ThemeSwitch";
@@ -118,6 +118,7 @@ function AppTabs() {
     openLoginModal,
   } = useAuth();
   const { isDark, colors } = useTheme();
+  const { showAlert } = useAlert();
 
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -164,10 +165,45 @@ function AppTabs() {
     return () => clearTimeout(timer);
   }, [pinModalVisible]);
 
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+
+    const checkOtaUpdate = async () => {
+      try {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          showAlert(
+            "App Update Ready",
+            "A newer version of DC-Krishna has been downloaded. Tap Update Now to apply it.",
+            [
+              { text: "Later", style: "cancel" },
+              {
+                text: "Update Now",
+                onPress: () => Updates.reloadAsync(),
+              },
+            ],
+          );
+        }
+      } catch (err) {
+        console.log("OTA check skipped:", err);
+      }
+    };
+
+    checkOtaUpdate();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        checkOtaUpdate();
+      }
+    });
+
+    return () => sub.remove();
+  }, [showAlert]);
+
   const handleTogglePress = () => {
     if (isAdmin) {
       lockAdmin();
-      Alert.alert("Locked", "Switched back to Resident (read-only) mode.");
+      showAlert("Locked", "Switched back to Resident (read-only) mode.");
     } else {
       setPinInput("");
       setPinModalVisible(true);
@@ -184,7 +220,7 @@ function AppTabs() {
       setPinModalVisible(false);
       setPinInput("");
     } else {
-      Alert.alert("Access Denied", "Incorrect Committee PIN.");
+      showAlert("Access Denied", "Incorrect Committee PIN.");
     }
   };
 
@@ -496,46 +532,13 @@ function AppTabs() {
 }
 
 export default function RootLayout() {
-  useEffect(() => {
-    if (__DEV__ || !Updates.isEnabled) return;
-
-    const checkOtaUpdate = async () => {
-      try {
-        const update = await Updates.checkForUpdateAsync();
-        if (update.isAvailable) {
-          await Updates.fetchUpdateAsync();
-          Alert.alert(
-            "App Update Ready",
-            "A newer version of DC-Krishna has been downloaded. Tap Update Now to apply it.",
-            [
-              { text: "Later", style: "cancel" },
-              {
-                text: "Update Now",
-                onPress: () => Updates.reloadAsync(),
-              },
-            ],
-          );
-        }
-      } catch (err) {
-        console.log("OTA check skipped:", err);
-      }
-    };
-
-    checkOtaUpdate();
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        checkOtaUpdate();
-      }
-    });
-
-    return () => sub.remove();
-  }, []);
-
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <AppTabs />
-      </AuthProvider>
+      <AlertProvider>
+        <AuthProvider>
+          <AppTabs />
+        </AuthProvider>
+      </AlertProvider>
     </ThemeProvider>
   );
 }

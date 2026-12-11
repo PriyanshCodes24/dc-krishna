@@ -26,6 +26,7 @@ import {
   formatPhoneDisplay,
   formatContactPhoneInput,
 } from "../utils/formatPhone";
+import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/useful-numbers`;
 
@@ -50,6 +51,7 @@ interface UsefulNumber {
 export default function UsefulNumbersScreen() {
   const { isAdmin, adminPin } = useAuth();
   const { colors, sharedStyles } = useTheme();
+  const { showAlert } = useAlert();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [contacts, setContacts] = useState<UsefulNumber[]>([]);
@@ -153,7 +155,7 @@ export default function UsefulNumbersScreen() {
     const cleanPhone = phone.replace(/[^\d+]/g, "");
 
     if (!cleanRole || !cleanName || !cleanPhone) {
-      Alert.alert(
+      showAlert(
         "Missing Info",
         "Service / Role, Person / Helpline Name, and Phone Number are required.",
       );
@@ -194,19 +196,19 @@ export default function UsefulNumbersScreen() {
       setModalVisible(false);
       resetForm();
       fetchContacts();
-      Alert.alert(
+      showAlert(
         isEditing ? "Contact Updated" : "Contact Added",
         `${cleanRole} (${cleanName}) has been saved.`,
       );
     } catch (err: any) {
-      Alert.alert("Could Not Save", err.message || "Please try again.");
+      showAlert("Could Not Save", err.message || "Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = (item: UsefulNumber) => {
-    Alert.alert(
+    showAlert(
       "Delete Contact?",
       `Remove ${item.role} (${item.name}) from Useful Numbers?`,
       [
@@ -226,7 +228,7 @@ export default function UsefulNumbersScreen() {
               }
               setContacts((prev) => prev.filter((c) => c._id !== item._id));
             } catch (err: any) {
-              Alert.alert("Could Not Delete", err.message);
+              showAlert("Could Not Delete", err.message);
             }
           },
         },

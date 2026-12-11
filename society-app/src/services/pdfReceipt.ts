@@ -132,7 +132,7 @@ export const generateAndShareReceipt = async (receipt: ReceiptData) => {
       UTI: "com.adobe.pdf",
     });
   } else {
-    Alert.alert("Saved", `Receipt generated at: ${fileUri}`);
+    showAlert("Saved", `Receipt generated at: ${fileUri}`);
   }
 };
 
@@ -165,7 +165,7 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
 
       await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
 
-      Alert.alert(
+      showAlert(
         "Downloaded",
         `${fileName} has been saved directly to your Downloads folder.`
       );
@@ -197,7 +197,7 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
 
     await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
 
-    Alert.alert(
+    showAlert(
       "Receipt Downloaded",
       `${fileName} has been saved to your selected folder.`
     );

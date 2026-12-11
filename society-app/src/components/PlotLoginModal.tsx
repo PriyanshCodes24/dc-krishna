@@ -113,7 +113,7 @@ export function PlotLoginModal() {
   const handleCheckPlot = async (overridePlotNo?: string) => {
     const targetPlot = (overridePlotNo ?? plotInput).trim();
     if (!targetPlot) {
-      Alert.alert(
+      showAlert(
         "House Number Needed",
         "Please type or select your house number, like B113 or A39.",
       );
@@ -126,7 +126,7 @@ export function PlotLoginModal() {
       setPlotInfo(info);
       setStep("auth");
     } catch (err: any) {
-      Alert.alert("House Not Found", err.message);
+      showAlert("House Not Found", err.message);
     } finally {
       setLoading(false);
     }
@@ -135,7 +135,7 @@ export function PlotLoginModal() {
   const handleSubmitAuth = async () => {
     if (!plotInfo) return;
     if (password.trim().length < 4) {
-      Alert.alert(
+      showAlert(
         "Too Short",
         "Please enter at least 4 characters or numbers for your password.",
       );
@@ -149,7 +149,7 @@ export function PlotLoginModal() {
       } else {
         const cleanCode = setupCode.replace(/\D/g, "");
         if (cleanCode.length !== 6) {
-          Alert.alert(
+          showAlert(
             "Check Setup Code",
             "Please enter the 6-digit activation code sent to you on WhatsApp by the committee.",
           );
@@ -166,7 +166,7 @@ export function PlotLoginModal() {
         });
       }, 200);
     } catch (err: any) {
-      Alert.alert("Could Not Login", err.message);
+      showAlert("Could Not Login", err.message);
     } finally {
       setLoading(false);
     }
@@ -175,7 +175,7 @@ export function PlotLoginModal() {
   const handleRequestReset = () => {
     if (!plotInfo || requestingReset) return;
 
-    Alert.alert(
+    showAlert(
       "Request New Setup Code?",
       `This will notify Committee Admins to send a fresh 6-digit WhatsApp code for House ${plotInfo.plotNo}.`,
       [
@@ -204,7 +204,7 @@ export function PlotLoginModal() {
                 });
               }, 200);
             } catch (err: any) {
-              Alert.alert("Request Failed", err.message);
+              showAlert("Request Failed", err.message);
             } finally {
               setRequestingReset(false);
             }

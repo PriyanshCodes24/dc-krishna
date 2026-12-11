@@ -20,7 +20,7 @@ export const scheduleEventReminder = async (
   try {
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Needed', 'Enable notifications in phone settings to set reminders.');
+      showAlert('Permission Needed', 'Enable notifications in phone settings to set reminders.');
       return;
     }
 
@@ -59,7 +59,7 @@ export const scheduleEventReminder = async (
       },
     });
 
-    Alert.alert(
+    showAlert(
       'Reminder Set',
       `You will be notified on ${triggerDate.toLocaleDateString('en-IN')} at ${triggerDate.toLocaleTimeString('en-IN', {
         hour: '2-digit',
@@ -67,7 +67,7 @@ export const scheduleEventReminder = async (
       })}.`
     );
   } catch (err: any) {
-    Alert.alert(
+    showAlert(
       'Expo Go Limitation',
       'Local scheduled notifications require a development build (APK) on Android. Reminders will work automatically once we build the APK!'
     );

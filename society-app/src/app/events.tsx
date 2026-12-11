@@ -26,6 +26,7 @@ import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput, AppInputRef } from "../components/AppInput";
+import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/events`;
 
@@ -43,6 +44,7 @@ type EventFilter = "ALL" | "UPCOMING" | "Meeting" | "Event";
 
 export default function EventsScreen() {
   const { colors, sharedStyles } = useTheme();
+  const { showAlert } = useAlert();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [events, setEvents] = useState<SocietyEvent[]>([]);
@@ -157,10 +159,7 @@ export default function EventsScreen() {
 
   const handleCreateEvent = async () => {
     if (!title.trim() || !description.trim()) {
-      Alert.alert(
-        "Missing Info",
-        "Title and Agenda / Description are required.",
-      );
+      showAlert("Missing Info", "Title and Agenda / Description are required.");
       return;
     }
 
@@ -196,12 +195,12 @@ export default function EventsScreen() {
       setModalVisible(false);
       resetForm();
       fetchEvents();
-      Alert.alert(
+      showAlert(
         "Published",
         `${type} invite has been shared with residents.`,
       );
     } catch (err: any) {
-      Alert.alert("Could Not Publish", err.message || "Please try again.");
+      showAlert("Could Not Publish", err.message || "Please try again.");
     } finally {
       setPublishing(false);
     }
@@ -209,7 +208,7 @@ export default function EventsScreen() {
 
   const handleRsvp = async (eventId: string) => {
     if (!isResidentLoggedIn || !residentToken) {
-      Alert.alert(
+      showAlert(
         "Sign In Required",
         "Please sign in with your Plot No first to mark attending.",
         [
@@ -234,12 +233,12 @@ export default function EventsScreen() {
       try {
         data = JSON.parse(rawText);
       } catch {
-        Alert.alert("Please Wait", "Server is waking up. Try again shortly.");
+        showAlert("Please Wait", "Server is waking up. Try again shortly.");
         return;
       }
 
       if (!res.ok) {
-        Alert.alert("Could Not Update", data.error || "Please try again.");
+        showAlert("Could Not Update", data.error || "Please try again.");
         return;
       }
       fetchEvents(true);

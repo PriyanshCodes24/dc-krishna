@@ -23,6 +23,7 @@ import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { formatPhoneDisplay, formatPhoneInput } from "../utils/formatPhone";
+import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/plots`;
 const AUTH_URL = `${API_BASE_URL}/auth`;
@@ -74,8 +75,9 @@ const sendSetupCodeOnWhatsApp = async (
   setupCode: string,
 ) => {
   const digits = rawPhone.replace(/\D/g, "");
+  const { showAlert } = useAlert();
   if (!digits) {
-    Alert.alert(
+    showAlert(
       "No Mobile Number",
       `Setup code for Plot ${plotNo} is ${setupCode}, but no mobile number is saved.`,
     );
@@ -93,7 +95,7 @@ const sendSetupCodeOnWhatsApp = async (
   try {
     await Linking.openURL(waUrl);
   } catch {
-    Alert.alert(
+    showAlert(
       "WhatsApp Not Opened",
       `Could not open WhatsApp automatically. Share code *${setupCode}* manually with ${recipientName || plotNo}.`,
     );
@@ -102,6 +104,7 @@ const sendSetupCodeOnWhatsApp = async (
 
 export default function PlotDirectoryScreen() {
   const { colors, sharedStyles } = useTheme();
+  const { showAlert } = useAlert();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [plots, setPlots] = useState<Plot[]>([]);
@@ -238,7 +241,7 @@ export default function PlotDirectoryScreen() {
     const cleanTenantPhone = tenantPhone.replace(/\D/g, "");
 
     if (!cleanPlot || !cleanOwnerName || !cleanOwnerPhone) {
-      Alert.alert(
+      showAlert(
         "Missing Info",
         "Plot Number, Owner Name, and Owner Mobile Number are required.",
       );
@@ -246,7 +249,7 @@ export default function PlotDirectoryScreen() {
     }
 
     if (cleanOwnerPhone.length < 10) {
-      Alert.alert(
+      showAlert(
         "Invalid Mobile Number",
         "Please enter a valid 10-digit Owner mobile number.",
       );
@@ -255,7 +258,7 @@ export default function PlotDirectoryScreen() {
 
     if (plotStatus === "Occupied - Tenant") {
       if (!cleanTenantName || cleanTenantPhone.length < 10) {
-        Alert.alert(
+        showAlert(
           "Missing Tenant Info",
           "Please enter Tenant Name and a valid 10-digit mobile number.",
         );
@@ -315,7 +318,7 @@ export default function PlotDirectoryScreen() {
           data.setupCode,
         );
       } else {
-        Alert.alert(
+        showAlert(
           isEditing ? "Plot Updated" : "Plot Added",
           isEditing
             ? `Plot ${cleanPlot} details have been updated.`
@@ -323,7 +326,7 @@ export default function PlotDirectoryScreen() {
         );
       }
     } catch (err: any) {
-      Alert.alert("Could Not Save Plot", err.message || "Please try again.");
+      showAlert("Could Not Save Plot", err.message || "Please try again.");
     } finally {
       setSavingPlot(false);
     }
@@ -332,7 +335,7 @@ export default function PlotDirectoryScreen() {
   const handleIssueWhatsAppCode = (plot: Plot) => {
     if (!isAdmin || issuingPlotId) return;
 
-    Alert.alert(
+    showAlert(
       `Send Login Code for Plot ${plot.plotNo}?`,
       "This will generate a fresh 6-digit activation code (and reset any existing password) and open WhatsApp to send it.",
       [
@@ -368,7 +371,7 @@ export default function PlotDirectoryScreen() {
                 data.setupCode,
               );
             } catch (err: any) {
-              Alert.alert("Could Not Generate Code", err.message);
+              showAlert("Could Not Generate Code", err.message);
             } finally {
               setIssuingPlotId(null);
             }
@@ -380,7 +383,7 @@ export default function PlotDirectoryScreen() {
 
   const handleDeletePlot = (plot: Plot) => {
     const ownerLabel = plot.owner?.name ? ` (${plot.owner.name})` : "";
-    Alert.alert(
+    showAlert(
       "Delete Plot?",
       `Are you sure you want to delete Plot ${plot.plotNo}${ownerLabel}? This cannot be undone.`,
       [
@@ -408,7 +411,7 @@ export default function PlotDirectoryScreen() {
               }
               setPlots((prev) => prev.filter((p) => p._id !== plot._id));
             } catch (err: any) {
-              Alert.alert(
+              showAlert(
                 "Could Not Delete Plot",
                 err.message || "Please try again.",
               );

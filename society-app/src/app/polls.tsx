@@ -22,6 +22,7 @@ import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput, AppInputRef } from "../components/AppInput";
 // @ts-ignore socket.io-client types are not resolved through this package's exports map.
 import { io } from "socket.io-client";
+import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/polls`;
 const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
@@ -66,6 +67,7 @@ export default function PollsScreen() {
     openLoginModal,
   } = useAuth();
   const { colors, sharedStyles } = useTheme();
+  const { showAlert } = useAlert();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [polls, setPolls] = useState<Poll[]>([]);
@@ -193,7 +195,7 @@ export default function PollsScreen() {
   const handleCreatePoll = async () => {
     const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
     if (!question.trim() || cleanOptions.length < 2) {
-      Alert.alert(
+      showAlert(
         "Missing Info",
         "Enter a poll question and at least 2 options.",
       );
@@ -225,7 +227,7 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      showAlert("Error", err.message);
     } finally {
       setSubmitting(false);
     }
@@ -235,12 +237,12 @@ export default function PollsScreen() {
     if (votingOptionId) return;
 
     if (poll.isClosed) {
-      Alert.alert("Voting Closed", "This poll is no longer accepting votes.");
+      showAlert("Voting Closed", "This poll is no longer accepting votes.");
       return;
     }
 
     if (!isResidentLoggedIn || !residentToken) {
-      Alert.alert(
+      showAlert(
         "Sign In Required",
         "Please sign in with your Plot No first so each plot gets one vote.",
         [
@@ -263,10 +265,7 @@ export default function PollsScreen() {
       });
       const updatedPoll = await parseJsonSafe(res);
       if (!res.ok) {
-        Alert.alert(
-          "Vote Failed",
-          updatedPoll.error || "Could not record vote.",
-        );
+        showAlert("Vote Failed", updatedPoll.error || "Could not record vote.");
         return;
       }
 
@@ -276,7 +275,7 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Could not record vote.");
+      showAlert("Error", err.message || "Could not record vote.");
     } finally {
       setVotingOptionId(null);
     }
@@ -295,7 +294,7 @@ export default function PollsScreen() {
       });
       const updatedPoll = await parseJsonSafe(res);
       if (!res.ok) {
-        Alert.alert("Error", updatedPoll.error || "Failed to update poll.");
+        showAlert("Error", updatedPoll.error || "Failed to update poll.");
         return;
       }
       if (updatedPoll?._id) {
@@ -304,14 +303,14 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      showAlert("Error", err.message);
     } finally {
       setTogglingPollId(null);
     }
   };
 
   const handleDeletePoll = (poll: Poll) => {
-    Alert.alert(
+    showAlert(
       "Delete Poll?",
       `Are you sure you want to delete "${poll.question}"? This cannot be undone.`,
       [
@@ -329,12 +328,12 @@ export default function PollsScreen() {
               });
               const data = await parseJsonSafe(res);
               if (!res.ok) {
-                Alert.alert("Error", data.error || "Failed to delete poll.");
+                showAlert("Error", data.error || "Failed to delete poll.");
                 return;
               }
               setPolls((prev) => prev.filter((p) => p._id !== poll._id));
             } catch (err: any) {
-              Alert.alert("Error", err.message);
+              showAlert("Error", err.message);
             }
           },
         },
