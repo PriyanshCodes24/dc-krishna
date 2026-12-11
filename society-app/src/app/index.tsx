@@ -22,6 +22,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
+import { formatPhoneDisplay, formatPhoneInput } from "../utils/formatPhone";
 
 const API_URL = `${API_BASE_URL}/plots`;
 const AUTH_URL = `${API_BASE_URL}/auth`;
@@ -170,9 +171,9 @@ export default function PlotDirectoryScreen() {
     setPlotNo(plot.plotNo || "");
     setPlotStatus(plot.plotStatus || "Occupied - Owner");
     setOwnerName(plot.owner?.name || "");
-    setOwnerPhone(plot.owner?.phone || "");
+    setOwnerPhone(formatPhoneInput(plot.owner?.phone || ""));
     setTenantName(plot.tenant?.name || "");
-    setTenantPhone(plot.tenant?.phone || "");
+    setTenantPhone(formatPhoneInput(plot.tenant?.phone || ""));
     setModalVisible(true);
   };
 
@@ -666,7 +667,8 @@ export default function PlotDirectoryScreen() {
                       color={colors.muted}
                     />
                     <Text style={styles.phoneText}>
-                      {contactPhone} {isTenant ? "(Tenant)" : "(Owner)"}
+                      {formatPhoneDisplay(contactPhone)}{" "}
+                      {isTenant ? "(Tenant)" : "(Owner)"}
                     </Text>
                   </View>
 
@@ -882,11 +884,11 @@ export default function PlotDirectoryScreen() {
               <Text style={styles.label}>Owner Mobile Number *</Text>
               <AppInput
                 ref={ownerPhoneRef}
-                placeholder="10-digit mobile number"
+                placeholder="e.g. 98250 12345"
                 keyboardType="phone-pad"
-                maxLength={10}
+                maxLength={11}
                 value={ownerPhone}
-                onChangeText={setOwnerPhone}
+                onChangeText={(text) => setOwnerPhone(formatPhoneInput(text))}
                 returnKeyType={
                   plotStatus === "Occupied - Tenant" ? "next" : "done"
                 }

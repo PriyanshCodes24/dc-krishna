@@ -22,6 +22,10 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
+import {
+  formatPhoneDisplay,
+  formatContactPhoneInput,
+} from "../utils/formatPhone";
 
 const API_URL = `${API_BASE_URL}/useful-numbers`;
 
@@ -114,7 +118,7 @@ export default function UsefulNumbersScreen() {
       setCustomRole(existingRole);
     }
     setName(item.name || "");
-    setPhone(item.phone || "");
+    setPhone(formatContactPhoneInput(item.phone || ""));
     setModalVisible(true);
   };
 
@@ -351,7 +355,9 @@ export default function UsefulNumbersScreen() {
 
               <View style={styles.phoneRow}>
                 <Ionicons name="call-outline" size={13} color={colors.muted} />
-                <Text style={styles.phoneText}>{item.phone}</Text>
+                <Text style={styles.phoneText}>
+                  {formatPhoneDisplay(item.phone)}
+                </Text>
               </View>
 
               <View style={styles.actionRow}>
@@ -361,7 +367,7 @@ export default function UsefulNumbersScreen() {
                   onPress={() => Linking.openURL(`tel:${item.phone}`)}
                 >
                   <Ionicons name="call" size={15} color="#ffffff" />
-                  <Text style={styles.actionText}>Call {item.phone}</Text>
+                  <Text style={styles.actionText}>Call</Text>
                 </TouchableOpacity>
 
                 {hasWhatsApp && (
@@ -490,10 +496,11 @@ export default function UsefulNumbersScreen() {
               <Text style={styles.label}>Phone / Helpline Number *</Text>
               <AppInput
                 ref={phoneRef}
-                placeholder="e.g. 9825012345 or 108"
+                placeholder="e.g. 98250 12345 or 108"
                 keyboardType="phone-pad"
+                maxLength={14}
                 value={phone}
-                onChangeText={setPhone}
+                onChangeText={(text) => setPhone(formatContactPhoneInput(text))}
                 returnKeyType="done"
                 onSubmitEditing={handleSave}
               />

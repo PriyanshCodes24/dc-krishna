@@ -17,6 +17,12 @@ import { API_BASE_URL } from "../config/api";
 import { AppInput, AppInputRef } from "./AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
 
+interface PlotSuggestion {
+  _id: string;
+  plotNo: string;
+  owner?: { name?: string };
+}
+
 export function PlotLoginModal() {
   const {
     isResidentLoggedIn,
@@ -35,6 +41,7 @@ export function PlotLoginModal() {
 
   const [step, setStep] = useState<"plot" | "auth">("plot");
   const [plotInput, setPlotInput] = useState("");
+  const [allPlots, setAllPlots] = useState<PlotSuggestion[]>([]);
   const [plotInfo, setPlotInfo] = useState<PlotCheckResult | null>(null);
   const [setupCode, setSetupCode] = useState("");
   const [password, setPassword] = useState("");
@@ -58,6 +65,17 @@ export function PlotLoginModal() {
       setPlotInfo(null);
       setSetupCode("");
       setPassword("");
+
+      if (!isResidentLoggedIn) {
+        fetch(`${API_BASE_URL}/plots?t=${Date.now()}`)
+          .then((res) => (res.ok ? res.json() : []))
+          .then((data) => {
+            if (Array.isArray(data)) {
+              setAllPlots(data);
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [loginModalVisible, isResidentLoggedIn]);
 
@@ -79,17 +97,32 @@ export function PlotLoginModal() {
     return () => clearTimeout(timer);
   }, [loginModalVisible, displayLoggedIn, step, plotInfo]);
 
-  const handleCheckPlot = async () => {
-    if (!plotInput.trim()) {
+  const filteredSuggestions = useMemo(() => {
+    const q = plotInput.trim().toLowerCase();
+    if (!q) return [];
+
+    return allPlots
+      .filter((p) => {
+        const plotMatch = p.plotNo.toLowerCase().includes(q);
+        const ownerMatch = (p.owner?.name || "").toLowerCase().includes(q);
+        return plotMatch || ownerMatch;
+      })
+      .slice(0, 6);
+  }, [allPlots, plotInput]);
+
+  const handleCheckPlot = async (overridePlotNo?: string) => {
+    const targetPlot = (overridePlotNo ?? plotInput).trim();
+    if (!targetPlot) {
       Alert.alert(
         "House Number Needed",
-        "Please type your house number, like B113 or A5.",
+        "Please type or select your house number, like B113 or A39.",
       );
       return;
     }
     setLoading(true);
     try {
-      const info = await checkPlot(plotInput);
+      const info = await checkPlot(targetPlot);
+      setPlotInput(info.plotNo);
       setPlotInfo(info);
       setStep("auth");
     } catch (err: any) {
@@ -205,7 +238,10 @@ export function PlotLoginModal() {
           style={styles.overlay}
         >
           <View style={styles.card}>
-            <ScrollView keyboardShouldPersistTaps="handled">
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
               <View style={styles.headerRow}>
                 <Text style={styles.title}>
                   {displayLoggedIn ? "My House" : "Login to My House"}
@@ -259,25 +295,83 @@ export function PlotLoginModal() {
               ) : step === "plot" ? (
                 <View>
                   <Text style={styles.subtitle}>
-                    Type your Krishna wing house number below (for example: B113
-                    or A39).
+                    Type your house number or owner name below (for example:
+                    B113 or A39).
                   </Text>
 
-                  <Text style={styles.fieldLabel}>Your House Number</Text>
-                  <AppInput
-                    ref={plotInputRef}
-                    placeholder="Example: B113 or A39"
-                    autoCapitalize="characters"
-                    returnKeyType="next"
-                    onSubmitEditing={handleCheckPlot}
-                    style={styles.largeInput}
-                    value={plotInput}
-                    onChangeText={setPlotInput}
-                  />
+                  <Text style={styles.fieldLabel}>House Number or Name</Text>
+                  <View style={styles.searchInputWrap}>
+                    <AppInput
+                      ref={plotInputRef}
+                      placeholder="Example: B113 or A39"
+                      autoCapitalize="characters"
+                      returnKeyType="next"
+                      onSubmitEditing={() => handleCheckPlot()}
+                      style={[
+                        styles.largeInput,
+                        plotInput.length > 0 && { paddingRight: 38 },
+                      ]}
+                      value={plotInput}
+                      onChangeText={setPlotInput}
+                    />
+                    {plotInput.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setPlotInput("");
+                          plotInputRef.current?.focus();
+                        }}
+                        style={styles.clearInputBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons
+                          name="close-circle"
+                          size={19}
+                          color={colors.muted}
+                        />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* Live Search Dropdown */}
+                  {filteredSuggestions.length > 0 && (
+                    <View style={styles.dropdownBox}>
+                      {filteredSuggestions.map((item, index) => (
+                        <TouchableOpacity
+                          key={item._id}
+                          style={[
+                            styles.dropdownItem,
+                            index === filteredSuggestions.length - 1 && {
+                              borderBottomWidth: 0,
+                            },
+                          ]}
+                          activeOpacity={0.75}
+                          disabled={loading}
+                          onPress={() => handleCheckPlot(item.plotNo)}
+                        >
+                          <View style={styles.dropdownPlotPill}>
+                            <Text style={styles.dropdownPlotText}>
+                              {item.plotNo}
+                            </Text>
+                          </View>
+                          <Text
+                            style={styles.dropdownOwnerText}
+                            numberOfLines={1}
+                          >
+                            {item.owner?.name || "Registered Plot"}
+                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={16}
+                            color={colors.muted}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
 
                   <TouchableOpacity
                     style={styles.fullPrimaryBtn}
-                    onPress={handleCheckPlot}
+                    onPress={() => handleCheckPlot()}
                     disabled={loading}
                   >
                     <Text style={styles.fullPrimaryText}>
@@ -466,6 +560,7 @@ const createStyles = (colors: ThemeColors) =>
     card: {
       width: "100%",
       maxWidth: 400,
+      maxHeight: "88%",
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
@@ -509,9 +604,55 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
       marginBottom: 6,
     },
+    searchInputWrap: {
+      position: "relative",
+      justifyContent: "center",
+    },
+    clearInputBtn: {
+      position: "absolute",
+      right: 12,
+      top: 15,
+    },
     largeInput: {
       fontSize: 17,
       paddingVertical: 13,
+    },
+    dropdownBox: {
+      marginTop: -4,
+      marginBottom: 12,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      overflow: "hidden",
+    },
+    dropdownItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    dropdownPlotPill: {
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.sm,
+      minWidth: 52,
+      alignItems: "center",
+    },
+    dropdownPlotText: {
+      fontSize: 12.5,
+      fontWeight: "800",
+      color: colors.primary,
+    },
+    dropdownOwnerText: {
+      flex: 1,
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.text,
     },
     forgotLinkWrap: {
       alignSelf: "flex-end",
