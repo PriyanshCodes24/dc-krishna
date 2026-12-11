@@ -85,7 +85,7 @@ const sendSetupCodeOnWhatsApp = async (
   const waNumber = digits.length === 10 ? `91${digits}` : digits;
   const message =
     `Namaste ${recipientName || "Resident"},\n\n` +
-    `Welcome to the *Krishna Vibhag* Society App! Your 6-digit activation code for *Plot ${plotNo}* is:\n\n` +
+    `Welcome to the *Krishna Parivaar* Society App! Your 6-digit activation code for *Plot ${plotNo}* is:\n\n` +
     `*${setupCode}*\n\n` +
     `Open the app -> Tap *Login* -> Enter *${plotNo}* and this code to set your password.`;
 
@@ -484,7 +484,7 @@ export default function PlotDirectoryScreen() {
             </View>
           </View>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Vibhag • Resident Directory
+            Krishna Parivaar • Resident Directory
           </Text>
         </View>
 
@@ -803,7 +803,7 @@ export default function PlotDirectoryScreen() {
                       ? `Edit Plot ${plotNo}`
                       : "Register New Plot"}
                   </Text>
-                  <Text style={styles.modalSubtitle}>Krishna Vibhag</Text>
+                  <Text style={styles.modalSubtitle}>Krishna Parivaar</Text>
                 </View>
               </View>
               <TouchableOpacity

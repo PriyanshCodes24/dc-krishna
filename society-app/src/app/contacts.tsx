@@ -267,7 +267,7 @@ export default function UsefulNumbersScreen() {
             Useful Numbers
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Vibhag • Important Contacts
+            Krishna Parivaar • Important Contacts
           </Text>
         </View>
 
@@ -441,7 +441,7 @@ export default function UsefulNumbersScreen() {
                   <Text style={styles.modalTitle}>
                     {editingId ? "Edit Useful Number" : "Add Useful Number"}
                   </Text>
-                  <Text style={styles.modalSubtitle}>Krishna Vibhag</Text>
+                  <Text style={styles.modalSubtitle}>Krishna Parivaar</Text>
                 </View>
               </View>
               <TouchableOpacity

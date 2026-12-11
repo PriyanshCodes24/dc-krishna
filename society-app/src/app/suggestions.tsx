@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+// @ts-ignore socket.io-client's package exports prevent TypeScript from resolving its bundled declarations.
 import { io } from "socket.io-client";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -483,7 +484,10 @@ export default function SuggestionsScreen() {
   }
 
   return (
-    <SafeAreaView style={sharedStyles.screenContainer} edges={["left", "right"]}>
+    <SafeAreaView
+      style={sharedStyles.screenContainer}
+      edges={["left", "right"]}
+    >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -497,10 +501,10 @@ export default function SuggestionsScreen() {
             </Text>
             <Text style={styles.subHeaderLabel} numberOfLines={1}>
               {isAdmin
-                ? "Krishna Vibhag • Committee Desk"
+                ? "Krishna Parivaar • Committee Desk"
                 : residentPlotNo
                   ? `Plot ${residentPlotNo} • Direct to Committee`
-                  : "Krishna Vibhag • Resident Desk"}
+                  : "Krishna Parivaar • Resident Desk"}
             </Text>
           </View>
 

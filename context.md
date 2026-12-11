@@ -3,7 +3,7 @@
 
 ## 1. Project Identity & Purpose
 - **App Name:** DC Krishna (`com.dckrishna.societyapp`, slug: `dc-krishna`)
-- **Community:** Krishna Vibhag, Dharti City (Gujarat, India)
+- **Community:** Krishna Parivaar, Dharti City (Gujarat, India)
 - **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for the **Krishna wing** (`A1–A50`, `B1–B130`), designed to be clear and accessible for residents (including older residents) alongside efficient workflows for Committee Admins.
   - **Residents:** Sign in with their Plot No (`PlotLoginModal`, verified via last 4 digits of registered mobile + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, browse useful society/helpline numbers with 1-tap Call/WhatsApp, and submit/track private suggestions.
   - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage useful numbers, manage suggestions, and reset plot passwords.

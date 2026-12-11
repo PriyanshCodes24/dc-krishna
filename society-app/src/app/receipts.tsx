@@ -405,10 +405,10 @@ export default function ReceiptsScreen() {
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
             {isAdmin
-              ? "Krishna Vibhag • Payment Ledger"
+              ? "Krishna Parivaar • Payment Ledger"
               : residentPlotNo
                 ? `Plot ${residentPlotNo} • Your Payment Receipts`
-                : "Krishna Vibhag • Payment Ledger"}
+                : "Krishna Parivaar • Payment Ledger"}
           </Text>
         </View>
 
@@ -434,7 +434,7 @@ export default function ReceiptsScreen() {
           </View>
           <Text style={styles.signInTitle}>View Your Plot Receipts</Text>
           <Text style={styles.helperText}>
-            Sign in with your Krishna Vibhag Plot No to view and download your
+            Sign in with your Krishna Parivaar Plot No to view and download your
             official maintenance receipts.
           </Text>
           <TouchableOpacity
@@ -777,7 +777,7 @@ export default function ReceiptsScreen() {
                 </View>
                 <View>
                   <Text style={styles.modalTitle}>Issue Digital Receipt</Text>
-                  <Text style={styles.modalSubtitle}>Krishna Vibhag</Text>
+                  <Text style={styles.modalSubtitle}>Krishna Parivaar</Text>
                 </View>
               </View>
               <TouchableOpacity

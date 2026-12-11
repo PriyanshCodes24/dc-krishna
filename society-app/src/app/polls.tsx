@@ -386,7 +386,7 @@ export default function PollsScreen() {
             Society Polls
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Vibhag • One Vote Per Plot
+            Krishna Parivaar • One Vote Per Plot
           </Text>
         </View>
 
@@ -763,7 +763,7 @@ export default function PollsScreen() {
                 <View>
                   <Text style={styles.modalTitle}>Create Society Poll</Text>
                   <Text style={styles.modalSubtitle}>
-                    Krishna Vibhag • 1 Vote Per Plot
+                    Krishna Parivaar • 1 Vote Per Plot
                   </Text>
                 </View>
               </View>

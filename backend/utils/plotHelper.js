@@ -38,7 +38,7 @@ function isValidKrishnaFormat(plotNo) {
   const normalized = normalizePlotNo(plotNo);
   if (!normalized) return false;
 
-  // A wing: ONLY the 9 specific Krishna Vibhag plots are allowed
+  // A wing: ONLY the 9 specific Krishna parivaar plots are allowed
   if (normalized.startsWith("A")) {
     return ALLOWED_KRISHNA_A_PLOTS.has(normalized);
   }

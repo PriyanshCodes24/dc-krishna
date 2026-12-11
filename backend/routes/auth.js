@@ -73,7 +73,7 @@ router.post("/check-plot", async (req, res) => {
     if (!isValidKrishnaFormat(plotNo)) {
       return res.status(403).json({
         error:
-          "This plot is not part of Krishna Vibhag. Only B1–B137 and registered Krishna A-series plot can log in.",
+          "This plot is not part of Krishna Parivaar. Only B1–B137 and registered Krishna A-series plot can log in.",
       });
     }
 

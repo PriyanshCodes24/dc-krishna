@@ -286,7 +286,7 @@ export default function EventsScreen() {
             </View>
           </View>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Vibhag • Notices & Gatherings
+            Krishna Parivaar • Notices & Gatherings
           </Text>
         </View>
 
@@ -596,7 +596,7 @@ export default function EventsScreen() {
                 <View>
                   <Text style={styles.modalTitle}>Publish New Invite</Text>
                   <Text style={styles.modalSubtitle}>
-                    Notify Krishna Vibhag
+                    Notify Krishna Parivaar
                   </Text>
                 </View>
               </View>

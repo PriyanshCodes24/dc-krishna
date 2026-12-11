@@ -416,7 +416,7 @@ function AppTabs() {
                       Committee Admin
                     </Text>
                     <Text style={[styles.subtitle, { color: colors.muted }]}>
-                      Krishna Vibhag Management
+                      Krishna Parivaar Management
                     </Text>
                   </View>
                 </View>
