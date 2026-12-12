@@ -8,11 +8,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { PlotCheckResult, useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { useAlert } from "../context/AlertContext";
+import { useLanguage } from "../context/LanguageContext";
 import { API_BASE_URL } from "../config/api";
 import { AppInput, AppInputRef } from "./AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
@@ -37,6 +38,8 @@ export function PlotLoginModal() {
   } = useAuth();
 
   const { colors } = useTheme();
+  const { showAlert } = useAlert();
+  const { t } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [step, setStep] = useState<"plot" | "auth">("plot");
@@ -48,10 +51,6 @@ export function PlotLoginModal() {
   const [loading, setLoading] = useState(false);
   const [requestingReset, setRequestingReset] = useState(false);
   const [displayLoggedIn, setDisplayLoggedIn] = useState(isResidentLoggedIn);
-  const [notice, setNotice] = useState<{
-    title: string;
-    message: string;
-  } | null>(null);
 
   const plotInputRef = useRef<AppInputRef>(null);
   const setupCodeRef = useRef<AppInputRef>(null);
@@ -114,8 +113,12 @@ export function PlotLoginModal() {
     const targetPlot = (overridePlotNo ?? plotInput).trim();
     if (!targetPlot) {
       showAlert(
-        "House Number Needed",
-        "Please type or select your house number, like B113 or A39.",
+        t("houseNumberNeededTitle"),
+        t("houseNumberNeededMsg"),
+        undefined,
+        {
+          variant: "warning",
+        },
       );
       return;
     }
@@ -126,7 +129,9 @@ export function PlotLoginModal() {
       setPlotInfo(info);
       setStep("auth");
     } catch (err: any) {
-      showAlert("House Not Found", err.message);
+      showAlert(t("houseNotFoundTitle"), err.message, undefined, {
+        variant: "danger",
+      });
     } finally {
       setLoading(false);
     }
@@ -135,10 +140,9 @@ export function PlotLoginModal() {
   const handleSubmitAuth = async () => {
     if (!plotInfo) return;
     if (password.trim().length < 4) {
-      showAlert(
-        "Too Short",
-        "Please enter at least 4 characters or numbers for your password.",
-      );
+      showAlert(t("tooShortTitle"), t("tooShortMsg"), undefined, {
+        variant: "warning",
+      });
       return;
     }
 
@@ -150,8 +154,12 @@ export function PlotLoginModal() {
         const cleanCode = setupCode.replace(/\D/g, "");
         if (cleanCode.length !== 6) {
           showAlert(
-            "Check Setup Code",
-            "Please enter the 6-digit activation code sent to you on WhatsApp by the committee.",
+            t("checkSetupCodeTitle"),
+            t("checkSetupCodeMsg"),
+            undefined,
+            {
+              variant: "warning",
+            },
           );
           setLoading(false);
           return;
@@ -159,14 +167,16 @@ export function PlotLoginModal() {
         await setupPlotPassword(plotInfo.plotNo, cleanCode, password);
       }
       closeLoginModal();
-      setTimeout(() => {
-        setNotice({
-          title: "Signed In",
-          message: `Welcome, House ${plotInfo.plotNo}!`,
-        });
-      }, 200);
+      showAlert(
+        t("signedInTitle"),
+        t("welcomeHouseMsg", { plot: plotInfo.plotNo }),
+        undefined,
+        { variant: "success" },
+      );
     } catch (err: any) {
-      showAlert("Could Not Login", err.message);
+      showAlert(t("couldNotLoginTitle"), err.message, undefined, {
+        variant: "danger",
+      });
     } finally {
       setLoading(false);
     }
@@ -176,12 +186,12 @@ export function PlotLoginModal() {
     if (!plotInfo || requestingReset) return;
 
     showAlert(
-      "Request New Setup Code?",
-      `This will notify Committee Admins to send a fresh 6-digit WhatsApp code for House ${plotInfo.plotNo}.`,
+      t("requestNewCodeTitle"),
+      t("requestNewCodeMsg", { plot: plotInfo.plotNo }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Send Request",
+          text: t("sendRequestBtn"),
           onPress: async () => {
             setRequestingReset(true);
             try {
@@ -195,356 +205,313 @@ export function PlotLoginModal() {
                 throw new Error(data.error || "Could not send reset request.");
               }
               closeLoginModal();
-              setTimeout(() => {
-                setNotice({
-                  title: "Request Sent",
-                  message:
-                    data.message ||
-                    `Reset request sent for House ${plotInfo.plotNo}. A Committee Admin will send your code on WhatsApp shortly.`,
-                });
-              }, 200);
+              showAlert(
+                t("requestSentTitle"),
+                data.message ||
+                  t("requestSentFallbackMsg", { plot: plotInfo.plotNo }),
+                undefined,
+                { variant: "success" },
+              );
             } catch (err: any) {
-              showAlert("Request Failed", err.message);
+              showAlert(t("requestFailedTitle"), err.message, undefined, {
+                variant: "danger",
+              });
             } finally {
               setRequestingReset(false);
             }
           },
         },
       ],
+      { variant: "confirm" },
     );
   };
 
   const handleLogout = async () => {
     await logoutPlot();
     closeLoginModal();
-    setTimeout(() => {
-      setNotice({
-        title: "Signed Out",
-        message: "You have signed out of your house account.",
-      });
-    }, 200);
+    showAlert(t("signedOutTitle"), t("signedOutMessage"), undefined, {
+      variant: "info",
+    });
   };
 
   return (
-    <>
-      <Modal
-        visible={loginModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={closeLoginModal}
+    <Modal
+      visible={loginModalVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={closeLoginModal}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.overlay}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
-          <View style={styles.card}>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={styles.headerRow}>
-                <Text style={styles.title}>
-                  {displayLoggedIn ? "My House" : "Login to My House"}
-                </Text>
+        <View style={styles.card}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.headerRow}>
+              <Text style={styles.title}>
+                {displayLoggedIn ? t("myHouseTitle") : t("loginHouseTitle")}
+              </Text>
+              <TouchableOpacity
+                onPress={closeLoginModal}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={26} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            {!displayLoggedIn && (
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressSegment, styles.progressActive]} />
+                <View
+                  style={[
+                    styles.progressSegment,
+                    step === "auth" && styles.progressActive,
+                  ]}
+                />
+              </View>
+            )}
+
+            {displayLoggedIn ? (
+              <View>
+                <View style={styles.profileBox}>
+                  <Text style={styles.plotBadge}>
+                    {t("houseLabel").toUpperCase()} {residentPlotNo}
+                  </Text>
+                  <Text style={styles.ownerName}>{residentOwnerName}</Text>
+                  <Text style={styles.hint}>{t("signedInHint")}</Text>
+                </View>
+
                 <TouchableOpacity
-                  onPress={closeLoginModal}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={styles.logoutBtn}
+                  onPress={handleLogout}
                 >
-                  <Ionicons name="close" size={26} color={colors.muted} />
+                  <Ionicons
+                    name="log-out-outline"
+                    size={20}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.logoutText}>{t("signOutBtn")}</Text>
                 </TouchableOpacity>
               </View>
+            ) : step === "plot" ? (
+              <View>
+                <Text style={styles.subtitle}>{t("loginStep1Subtitle")}</Text>
 
-              {!displayLoggedIn && (
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[styles.progressSegment, styles.progressActive]}
-                  />
-                  <View
+                <Text style={styles.fieldLabel}>
+                  {t("houseNumberOrNameLabel")}
+                </Text>
+                <View style={styles.searchInputWrap}>
+                  <AppInput
+                    ref={plotInputRef}
+                    placeholder={t("houseNumberPlaceholder")}
+                    autoCapitalize="characters"
+                    returnKeyType="next"
+                    onSubmitEditing={() => handleCheckPlot()}
                     style={[
-                      styles.progressSegment,
-                      step === "auth" && styles.progressActive,
+                      styles.largeInput,
+                      plotInput.length > 0 && { paddingRight: 38 },
                     ]}
+                    value={plotInput}
+                    onChangeText={setPlotInput}
                   />
+                  {plotInput.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setPlotInput("");
+                        plotInputRef.current?.focus();
+                      }}
+                      style={styles.clearInputBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons
+                        name="close-circle"
+                        size={19}
+                        color={colors.muted}
+                      />
+                    </TouchableOpacity>
+                  )}
                 </View>
-              )}
 
-              {displayLoggedIn ? (
-                <View>
-                  <View style={styles.profileBox}>
-                    <Text style={styles.plotBadge}>HOUSE {residentPlotNo}</Text>
-                    <Text style={styles.ownerName}>{residentOwnerName}</Text>
-                    <Text style={styles.hint}>
-                      You are signed in. You can vote on society decisions, send
-                      private messages to the committee, view receipts, and
-                      reply to invites.
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    style={styles.logoutBtn}
-                    onPress={handleLogout}
-                  >
-                    <Ionicons
-                      name="log-out-outline"
-                      size={20}
-                      color={colors.danger}
-                    />
-                    <Text style={styles.logoutText}>Sign Out</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : step === "plot" ? (
-                <View>
-                  <Text style={styles.subtitle}>
-                    Type your house number or owner name below (for example:
-                    B113 or A39).
-                  </Text>
-
-                  <Text style={styles.fieldLabel}>House Number or Name</Text>
-                  <View style={styles.searchInputWrap}>
-                    <AppInput
-                      ref={plotInputRef}
-                      placeholder="Example: B113 or A39"
-                      autoCapitalize="characters"
-                      returnKeyType="next"
-                      onSubmitEditing={() => handleCheckPlot()}
-                      style={[
-                        styles.largeInput,
-                        plotInput.length > 0 && { paddingRight: 38 },
-                      ]}
-                      value={plotInput}
-                      onChangeText={setPlotInput}
-                    />
-                    {plotInput.length > 0 && (
+                {filteredSuggestions.length > 0 && (
+                  <View style={styles.dropdownBox}>
+                    {filteredSuggestions.map((item, index) => (
                       <TouchableOpacity
-                        onPress={() => {
-                          setPlotInput("");
-                          plotInputRef.current?.focus();
-                        }}
-                        style={styles.clearInputBtn}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        key={item._id}
+                        style={[
+                          styles.dropdownItem,
+                          index === filteredSuggestions.length - 1 && {
+                            borderBottomWidth: 0,
+                          },
+                        ]}
+                        activeOpacity={0.75}
+                        disabled={loading}
+                        onPress={() => handleCheckPlot(item.plotNo)}
                       >
+                        <View style={styles.dropdownPlotPill}>
+                          <Text style={styles.dropdownPlotText}>
+                            {item.plotNo}
+                          </Text>
+                        </View>
+                        <Text
+                          style={styles.dropdownOwnerText}
+                          numberOfLines={1}
+                        >
+                          {item.owner?.name || t("registeredPlotFallback")}
+                        </Text>
                         <Ionicons
-                          name="close-circle"
-                          size={19}
+                          name="chevron-forward"
+                          size={16}
                           color={colors.muted}
                         />
                       </TouchableOpacity>
-                    )}
+                    ))}
                   </View>
+                )}
 
-                  {/* Live Search Dropdown */}
-                  {filteredSuggestions.length > 0 && (
-                    <View style={styles.dropdownBox}>
-                      {filteredSuggestions.map((item, index) => (
-                        <TouchableOpacity
-                          key={item._id}
-                          style={[
-                            styles.dropdownItem,
-                            index === filteredSuggestions.length - 1 && {
-                              borderBottomWidth: 0,
-                            },
-                          ]}
-                          activeOpacity={0.75}
-                          disabled={loading}
-                          onPress={() => handleCheckPlot(item.plotNo)}
-                        >
-                          <View style={styles.dropdownPlotPill}>
-                            <Text style={styles.dropdownPlotText}>
-                              {item.plotNo}
-                            </Text>
-                          </View>
-                          <Text
-                            style={styles.dropdownOwnerText}
-                            numberOfLines={1}
-                          >
-                            {item.owner?.name || "Registered Plot"}
-                          </Text>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={16}
-                            color={colors.muted}
-                          />
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
+                <TouchableOpacity
+                  style={styles.fullPrimaryBtn}
+                  onPress={() => handleCheckPlot()}
+                  disabled={loading}
+                >
+                  <Text style={styles.fullPrimaryText}>
+                    {loading ? t("checking") : t("next")}
+                  </Text>
+                </TouchableOpacity>
 
-                  <TouchableOpacity
-                    style={styles.fullPrimaryBtn}
-                    onPress={() => handleCheckPlot()}
-                    disabled={loading}
-                  >
-                    <Text style={styles.fullPrimaryText}>
-                      {loading ? "Checking..." : "Next"}
+                <TouchableOpacity
+                  style={styles.fullSecondaryBtn}
+                  onPress={closeLoginModal}
+                >
+                  <Text style={styles.fullSecondaryText}>{t("closeBtn")}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View>
+                <View style={styles.verifiedBanner}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.verifiedPlot}>
+                      {t("houseLabel")} {plotInfo?.plotNo}
                     </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.fullSecondaryBtn}
-                    onPress={closeLoginModal}
-                  >
-                    <Text style={styles.fullSecondaryText}>Close</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View>
-                  <View style={styles.verifiedBanner}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.verifiedPlot}>
-                        House {plotInfo?.plotNo}
-                      </Text>
-                      <Text style={styles.verifiedOwner}>
-                        {plotInfo?.ownerName}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.changeBtn}
-                      onPress={() => setStep("plot")}
-                    >
-                      <Text style={styles.changeLink}>Change</Text>
-                    </TouchableOpacity>
+                    <Text style={styles.verifiedOwner}>
+                      {plotInfo?.ownerName}
+                    </Text>
                   </View>
-
-                  {!plotInfo?.hasPassword ? (
-                    <>
-                      <Text style={styles.subtitle}>
-                        First time here? Enter the 6-digit activation code sent
-                        to you on WhatsApp and create your password.
-                      </Text>
-
-                      <Text style={styles.fieldLabel}>
-                        6-Digit Committee Setup Code
-                      </Text>
-                      <AppInput
-                        ref={setupCodeRef}
-                        placeholder="Example: 482910"
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        returnKeyType="next"
-                        onSubmitEditing={() => passwordRef.current?.focus()}
-                        style={styles.largeInput}
-                        value={setupCode}
-                        onChangeText={setSetupCode}
-                      />
-
-                      <Text style={styles.fieldLabel}>
-                        Create Your Password (at least 4 letters/numbers)
-                      </Text>
-                      <AppInput
-                        ref={passwordRef}
-                        placeholder="Type a password"
-                        secureTextEntry
-                        returnKeyType="done"
-                        onSubmitEditing={handleSubmitAuth}
-                        style={styles.largeInput}
-                        value={password}
-                        onChangeText={setPassword}
-                      />
-
-                      <TouchableOpacity
-                        style={styles.forgotLinkWrap}
-                        onPress={handleRequestReset}
-                        disabled={requestingReset}
-                      >
-                        <Text style={styles.forgotLinkText}>
-                          {requestingReset
-                            ? "Notifying Committee..."
-                            : "Didn't get a WhatsApp code? Request from Committee"}
-                        </Text>
-                      </TouchableOpacity>
-                    </>
-                  ) : (
-                    <>
-                      <Text style={styles.subtitle}>
-                        Enter your house password to Login.
-                      </Text>
-
-                      <Text style={styles.fieldLabel}>Your Password</Text>
-                      <AppInput
-                        ref={passwordRef}
-                        placeholder="Type your password"
-                        secureTextEntry
-                        returnKeyType="done"
-                        onSubmitEditing={handleSubmitAuth}
-                        style={styles.largeInput}
-                        value={password}
-                        onChangeText={setPassword}
-                      />
-
-                      <TouchableOpacity
-                        style={styles.forgotLinkWrap}
-                        onPress={handleRequestReset}
-                        disabled={requestingReset}
-                      >
-                        <Text style={styles.forgotLinkText}>
-                          {requestingReset
-                            ? "Sending Request..."
-                            : "Forgot Password / Mobile Number Changed?"}
-                        </Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-
                   <TouchableOpacity
-                    style={styles.fullPrimaryBtn}
-                    onPress={handleSubmitAuth}
-                    disabled={loading}
-                  >
-                    <Text style={styles.fullPrimaryText}>
-                      {loading
-                        ? "Please wait..."
-                        : plotInfo?.hasPassword
-                          ? "Sign In"
-                          : "Save & Sign In"}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.fullSecondaryBtn}
+                    style={styles.changeBtn}
                     onPress={() => setStep("plot")}
                   >
-                    <Text style={styles.fullSecondaryText}>Back</Text>
+                    <Text style={styles.changeLink}>{t("change")}</Text>
                   </TouchableOpacity>
                 </View>
-              )}
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
 
-      <Modal
-        visible={Boolean(notice)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotice(null)}
-      >
-        <View style={styles.overlay}>
-          <View style={[styles.card, { maxWidth: 340, alignItems: "center" }]}>
-            <Ionicons
-              name="checkmark-circle"
-              size={36}
-              color={colors.success}
-              style={{ marginBottom: 8 }}
-            />
-            <Text style={styles.title}>{notice?.title}</Text>
-            <Text
-              style={[
-                styles.subtitle,
-                { textAlign: "center", marginTop: 6, marginBottom: 16 },
-              ]}
-            >
-              {notice?.message}
-            </Text>
-            <TouchableOpacity
-              style={[styles.fullPrimaryBtn, { width: "100%", marginTop: 0 }]}
-              onPress={() => setNotice(null)}
-            >
-              <Text style={styles.fullPrimaryText}>OK</Text>
-            </TouchableOpacity>
-          </View>
+                {!plotInfo?.hasPassword ? (
+                  <>
+                    <Text style={styles.subtitle}>
+                      {t("firstTimeSubtitle")}
+                    </Text>
+
+                    <Text style={styles.fieldLabel}>{t("setupCodeLabel")}</Text>
+                    <AppInput
+                      ref={setupCodeRef}
+                      placeholder={t("setupCodePlaceholder")}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      returnKeyType="next"
+                      onSubmitEditing={() => passwordRef.current?.focus()}
+                      style={styles.largeInput}
+                      value={setupCode}
+                      onChangeText={setSetupCode}
+                    />
+
+                    <Text style={styles.fieldLabel}>
+                      {t("createPasswordLabel")}
+                    </Text>
+                    <AppInput
+                      ref={passwordRef}
+                      placeholder={t("createPasswordPlaceholder")}
+                      secureTextEntry
+                      returnKeyType="done"
+                      onSubmitEditing={handleSubmitAuth}
+                      style={styles.largeInput}
+                      value={password}
+                      onChangeText={setPassword}
+                    />
+
+                    <TouchableOpacity
+                      style={styles.forgotLinkWrap}
+                      onPress={handleRequestReset}
+                      disabled={requestingReset}
+                    >
+                      <Text style={styles.forgotLinkText}>
+                        {requestingReset
+                          ? t("notifyingCommittee")
+                          : t("didntGetCodeLink")}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.subtitle}>
+                      {t("returningSubtitle")}
+                    </Text>
+
+                    <Text style={styles.fieldLabel}>
+                      {t("yourPasswordLabel")}
+                    </Text>
+                    <AppInput
+                      ref={passwordRef}
+                      placeholder={t("yourPasswordPlaceholder")}
+                      secureTextEntry
+                      returnKeyType="done"
+                      onSubmitEditing={handleSubmitAuth}
+                      style={styles.largeInput}
+                      value={password}
+                      onChangeText={setPassword}
+                    />
+
+                    <TouchableOpacity
+                      style={styles.forgotLinkWrap}
+                      onPress={handleRequestReset}
+                      disabled={requestingReset}
+                    >
+                      <Text style={styles.forgotLinkText}>
+                        {requestingReset
+                          ? t("sendingRequest")
+                          : t("forgotPasswordLink")}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
+                <TouchableOpacity
+                  style={styles.fullPrimaryBtn}
+                  onPress={handleSubmitAuth}
+                  disabled={loading}
+                >
+                  <Text style={styles.fullPrimaryText}>
+                    {loading
+                      ? t("pleaseWait")
+                      : plotInfo?.hasPassword
+                        ? t("signInBtn")
+                        : t("saveAndSignInBtn")}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.fullSecondaryBtn}
+                  onPress={() => setStep("plot")}
+                >
+                  <Text style={styles.fullSecondaryText}>{t("back")}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </ScrollView>
         </View>
-      </Modal>
-    </>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 

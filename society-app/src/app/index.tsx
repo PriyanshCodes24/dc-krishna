@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Modal,
   Linking,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -24,6 +23,7 @@ import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { formatPhoneDisplay, formatPhoneInput } from "../utils/formatPhone";
 import { useAlert } from "../context/AlertContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const API_URL = `${API_BASE_URL}/plots`;
 const AUTH_URL = `${API_BASE_URL}/auth`;
@@ -43,24 +43,6 @@ interface Plot {
   tenant?: { name: string; phone?: string };
 }
 
-const PLOT_STATUS_OPTIONS: {
-  value: PlotStatus;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}[] = [
-  { value: "Occupied - Owner", label: "Self Occupied", icon: "home" },
-  { value: "Occupied - Tenant", label: "On Rent", icon: "people" },
-  { value: "Vacant House", label: "Empty House", icon: "key-outline" },
-  { value: "Open Plot", label: "Open Plot", icon: "map-outline" },
-];
-
-const STATUS_LABELS: Record<PlotStatus, string> = {
-  "Occupied - Owner": "Self Occupied",
-  "Occupied - Tenant": "On Rent",
-  "Vacant House": "Empty House",
-  "Open Plot": "Open Plot",
-};
-
 const parsePlotOrder = (plotNo: string) => {
   const clean = plotNo.trim().toUpperCase();
   const match = clean.match(/^([AB])-?(\d+)(?:-\d+)?$/);
@@ -68,43 +50,10 @@ const parsePlotOrder = (plotNo: string) => {
   return { prefix: match[1], num: Number(match[2]) };
 };
 
-const sendSetupCodeOnWhatsApp = async (
-  rawPhone: string,
-  recipientName: string,
-  plotNo: string,
-  setupCode: string,
-) => {
-  const digits = rawPhone.replace(/\D/g, "");
-  const { showAlert } = useAlert();
-  if (!digits) {
-    showAlert(
-      "No Mobile Number",
-      `Setup code for Plot ${plotNo} is ${setupCode}, but no mobile number is saved.`,
-    );
-    return;
-  }
-
-  const waNumber = digits.length === 10 ? `91${digits}` : digits;
-  const message =
-    `Namaste ${recipientName || "Resident"},\n\n` +
-    `Welcome to the *Krishna Parivaar* Society App! Your 6-digit activation code for *Plot ${plotNo}* is:\n\n` +
-    `*${setupCode}*\n\n` +
-    `Open the app -> Tap *Login* -> Enter *${plotNo}* and this code to set your password.`;
-
-  const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
-  try {
-    await Linking.openURL(waUrl);
-  } catch {
-    showAlert(
-      "WhatsApp Not Opened",
-      `Could not open WhatsApp automatically. Share code *${setupCode}* manually with ${recipientName || plotNo}.`,
-    );
-  }
-};
-
 export default function PlotDirectoryScreen() {
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
+  const { t, isGujarati } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [plots, setPlots] = useState<Plot[]>([]);
@@ -118,6 +67,7 @@ export default function PlotDirectoryScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
   const [savingPlot, setSavingPlot] = useState(false);
+  const [formError, setFormError] = useState("");
   const [issuingPlotId, setIssuingPlotId] = useState<string | null>(null);
   const { isAdmin, adminPin } = useAuth();
 
@@ -135,6 +85,91 @@ export default function PlotDirectoryScreen() {
   const ownerPhoneRef = useRef<AppInputRef>(null);
   const tenantNameRef = useRef<AppInputRef>(null);
   const tenantPhoneRef = useRef<AppInputRef>(null);
+
+  const statusOptions = useMemo(
+    () =>
+      [
+        {
+          value: "Occupied - Owner" as PlotStatus,
+          label: t("selfOccupied"),
+          icon: "home" as const,
+        },
+        {
+          value: "Occupied - Tenant" as PlotStatus,
+          label: t("onRent"),
+          icon: "people" as const,
+        },
+        {
+          value: "Vacant House" as PlotStatus,
+          label: t("emptyHouse"),
+          icon: "key-outline" as const,
+        },
+        {
+          value: "Open Plot" as PlotStatus,
+          label: t("openPlot"),
+          icon: "map-outline" as const,
+        },
+      ] as const,
+    [t],
+  );
+
+  const getStatusLabel = useCallback(
+    (status: PlotStatus) => {
+      switch (status) {
+        case "Occupied - Owner":
+          return t("selfOccupied");
+        case "Occupied - Tenant":
+          return t("onRent");
+        case "Vacant House":
+          return t("emptyHouse");
+        case "Open Plot":
+          return t("openPlot");
+        default:
+          return status;
+      }
+    },
+    [t],
+  );
+
+  const sendSetupCodeOnWhatsApp = useCallback(
+    async (
+      rawPhone: string,
+      recipientName: string,
+      targetPlotNo: string,
+      setupCode: string,
+    ) => {
+      const digits = rawPhone.replace(/\D/g, "");
+      if (!digits) {
+        showAlert(
+          t("noMobileTitle"),
+          t("noMobileMsg", { plot: targetPlotNo, code: setupCode }),
+          undefined,
+          { variant: "warning" },
+        );
+        return;
+      }
+
+      const waNumber = digits.length === 10 ? `91${digits}` : digits;
+      const message =
+        `Namaste ${recipientName || "Resident"},\n\n` +
+        `Welcome to the *Krishna Parivaar* Society App! Your 6-digit activation code for *Plot ${targetPlotNo}* is:\n\n` +
+        `*${setupCode}*\n\n` +
+        `Open the app -> Tap *Profile* -> *Login to My House* -> Enter *${targetPlotNo}* and this code to set your password.`;
+
+      const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
+      try {
+        await Linking.openURL(waUrl);
+      } catch {
+        showAlert(
+          t("whatsappNotInstalledTitle"),
+          t("whatsappNotInstalledMsg", { plot: targetPlotNo, code: setupCode }),
+          undefined,
+          { variant: "warning" },
+        );
+      }
+    },
+    [showAlert, t],
+  );
 
   useEffect(() => {
     if (!modalVisible) return;
@@ -156,6 +191,7 @@ export default function PlotDirectoryScreen() {
     setOwnerPhone("");
     setTenantName("");
     setTenantPhone("");
+    setFormError("");
   };
 
   const closeModal = () => {
@@ -170,6 +206,7 @@ export default function PlotDirectoryScreen() {
   };
 
   const openEditModal = (plot: Plot) => {
+    setFormError("");
     setEditingPlotId(plot._id);
     setPlotNo(plot.plotNo || "");
     setPlotStatus(plot.plotStatus || "Occupied - Owner");
@@ -234,6 +271,7 @@ export default function PlotDirectoryScreen() {
   }, [fetchPlots]);
 
   const handleSavePlot = async () => {
+    setFormError("");
     const cleanPlot = plotNo.trim().toUpperCase();
     const cleanOwnerName = ownerName.trim();
     const cleanOwnerPhone = ownerPhone.replace(/\D/g, "");
@@ -241,26 +279,29 @@ export default function PlotDirectoryScreen() {
     const cleanTenantPhone = tenantPhone.replace(/\D/g, "");
 
     if (!cleanPlot || !cleanOwnerName || !cleanOwnerPhone) {
-      showAlert(
-        "Missing Info",
-        "Plot Number, Owner Name, and Owner Mobile Number are required.",
+      setFormError(
+        isGujarati
+          ? "પ્લોટ નંબર, માલિકનું નામ અને મોબાઇલ નંબર જરૂરી છે."
+          : "Plot Number, Owner Name, and Owner Mobile Number are required.",
       );
       return;
     }
 
     if (cleanOwnerPhone.length < 10) {
-      showAlert(
-        "Invalid Mobile Number",
-        "Please enter a valid 10-digit Owner mobile number.",
+      setFormError(
+        isGujarati
+          ? "કૃપા કરીને માન્ય ૧૦-અંકનો માલિક મોબાઇલ નંબર નાખો."
+          : "Please enter a valid 10-digit Owner mobile number.",
       );
       return;
     }
 
     if (plotStatus === "Occupied - Tenant") {
       if (!cleanTenantName || cleanTenantPhone.length < 10) {
-        showAlert(
-          "Missing Tenant Info",
-          "Please enter Tenant Name and a valid 10-digit mobile number.",
+        setFormError(
+          isGujarati
+            ? "કૃપા કરીને ભાડૂઆતનું નામ અને ૧૦-અંકનો મોબાઇલ નંબર નાખો."
+            : "Please enter Tenant Name and a valid 10-digit mobile number.",
         );
         return;
       }
@@ -294,7 +335,11 @@ export default function PlotDirectoryScreen() {
       try {
         data = JSON.parse(rawText);
       } catch {
-        throw new Error("Server is waking up. Please try again in a moment.");
+        throw new Error(
+          isGujarati
+            ? "સર્વર શરૂ થઈ રહ્યું છે. થોડી વાર પછી ફરી પ્રયાસ કરો."
+            : "Server is waking up. Please try again in a moment.",
+        );
       }
 
       if (!res.ok) throw new Error(data.error || "Failed to save plot");
@@ -319,14 +364,16 @@ export default function PlotDirectoryScreen() {
         );
       } else {
         showAlert(
-          isEditing ? "Plot Updated" : "Plot Added",
+          isEditing ? t("plotUpdatedTitle") : t("plotAddedTitle"),
           isEditing
-            ? `Plot ${cleanPlot} details have been updated.`
-            : `Plot ${cleanPlot} has been added to directory.`,
+            ? t("plotUpdatedMsg", { plot: cleanPlot })
+            : t("plotAddedMsg", { plot: cleanPlot }),
+          undefined,
+          { variant: "success" },
         );
       }
     } catch (err: any) {
-      showAlert("Could Not Save Plot", err.message || "Please try again.");
+      setFormError(err.message || "Could not save plot. Please try again.");
     } finally {
       setSavingPlot(false);
     }
@@ -335,13 +382,18 @@ export default function PlotDirectoryScreen() {
   const handleIssueWhatsAppCode = (plot: Plot) => {
     if (!isAdmin || issuingPlotId) return;
 
+    const recipientName =
+      plot.plotStatus === "Occupied - Tenant" && plot.tenant?.name
+        ? plot.tenant.name
+        : plot.owner?.name || plot.plotNo;
+
     showAlert(
-      `Send Login Code for Plot ${plot.plotNo}?`,
-      "This will generate a fresh 6-digit activation code (and reset any existing password) and open WhatsApp to send it.",
+      t("issueCodeTitle"),
+      t("issueCodeMsg", { plot: plot.plotNo, name: recipientName }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Generate & Open WhatsApp",
+          text: t("sendOnWhatsAppBtn"),
           onPress: async () => {
             setIssuingPlotId(plot._id);
             try {
@@ -366,30 +418,33 @@ export default function PlotDirectoryScreen() {
 
               await sendSetupCodeOnWhatsApp(
                 data.phone || "",
-                data.recipientName || plot.owner?.name || "Resident",
+                data.recipientName || recipientName,
                 plot.plotNo,
                 data.setupCode,
               );
             } catch (err: any) {
-              showAlert("Could Not Generate Code", err.message);
+              showAlert(t("requestFailedTitle"), err.message, undefined, {
+                variant: "danger",
+              });
             } finally {
               setIssuingPlotId(null);
             }
           },
         },
       ],
+      { variant: "confirm" },
     );
   };
 
   const handleDeletePlot = (plot: Plot) => {
     const ownerLabel = plot.owner?.name ? ` (${plot.owner.name})` : "";
     showAlert(
-      "Delete Plot?",
-      `Are you sure you want to delete Plot ${plot.plotNo}${ownerLabel}? This cannot be undone.`,
+      t("deletePlotTitle"),
+      t("deletePlotMsg", { plot: `${plot.plotNo}${ownerLabel}` }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -410,15 +465,24 @@ export default function PlotDirectoryScreen() {
                 throw new Error(data.error || "Failed to delete plot");
               }
               setPlots((prev) => prev.filter((p) => p._id !== plot._id));
+              showAlert(
+                t("plotDeletedTitle"),
+                t("plotDeletedMsg", { plot: plot.plotNo }),
+                undefined,
+                { variant: "success" },
+              );
             } catch (err: any) {
               showAlert(
-                "Could Not Delete Plot",
+                t("requestFailedTitle"),
                 err.message || "Please try again.",
+                undefined,
+                { variant: "danger" },
               );
             }
           },
         },
       ],
+      { variant: "danger" },
     );
   };
 
@@ -454,12 +518,10 @@ export default function PlotDirectoryScreen() {
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
         <Text style={styles.loadingTitle}>
-          {wakingUp ? "Waking up society server..." : "Loading plots..."}
+          {wakingUp ? t("wakingUpServer") : t("loadingPlots")}
         </Text>
         {wakingUp && (
-          <Text style={styles.loadingSub}>
-            First load after inactivity takes ~30 seconds. Hang tight!
-          </Text>
+          <Text style={styles.loadingSub}>{t("wakingUpSub")}</Text>
         )}
       </SafeAreaView>
     );
@@ -475,7 +537,7 @@ export default function PlotDirectoryScreen() {
         <View style={styles.titleGroup}>
           <View style={styles.titleInline}>
             <Text style={styles.header} numberOfLines={1}>
-              Plot Directory
+              {t("plotsScreenTitle")}
             </Text>
             <View style={styles.countBadge}>
               <Text style={styles.countBadgeText}>
@@ -487,7 +549,10 @@ export default function PlotDirectoryScreen() {
             </View>
           </View>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Parivaar • Resident Directory
+            {t("plotsCountSubtitle", {
+              shown: filteredPlots.length,
+              total: plots.length,
+            })}
           </Text>
         </View>
 
@@ -500,7 +565,7 @@ export default function PlotDirectoryScreen() {
             <View style={styles.addIconCircle}>
               <Ionicons name="add" size={15} color={colors.primary} />
             </View>
-            <Text style={styles.addBtnText}>Add Plot</Text>
+            <Text style={styles.addBtnText}>{t("addPlotBtn")}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -515,7 +580,7 @@ export default function PlotDirectoryScreen() {
         />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search plot (e.g. B75) or resident name..."
+          placeholder={t("searchPlotsPlaceholder")}
           placeholderTextColor={colors.muted}
           value={search}
           onChangeText={setSearch}
@@ -541,9 +606,9 @@ export default function PlotDirectoryScreen() {
         >
           {(
             [
-              { key: "ALL", label: "All Plots" },
-              { key: "OCCUPIED", label: "Occupied" },
-              { key: "OPEN", label: "Open Plots" },
+              { key: "ALL", label: t("filterAllPlots") },
+              { key: "OCCUPIED", label: t("filterOccupied") },
+              { key: "OPEN", label: t("filterOpenPlots") },
             ] as const
           ).map((item) => {
             const active = statusFilter === item.key;
@@ -583,17 +648,15 @@ export default function PlotDirectoryScreen() {
             <View style={styles.emptyIconCircle}>
               <Ionicons name="home-outline" size={28} color={colors.primary} />
             </View>
-            <Text style={styles.emptyTitle}>No matching plots found</Text>
-            <Text style={styles.emptySub}>
-              Try clearing your search or switching status filters above.
-            </Text>
+            <Text style={styles.emptyTitle}>{t("noPlotsFound")}</Text>
+            <Text style={styles.emptySub}>{t("emptyPlotsSub")}</Text>
             {hasActiveFilters && (
               <TouchableOpacity
                 style={styles.resetBtn}
                 onPress={resetFilters}
                 activeOpacity={0.85}
               >
-                <Text style={styles.resetBtnText}>Reset Filters</Text>
+                <Text style={styles.resetBtnText}>{t("resetFiltersBtn")}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -616,7 +679,7 @@ export default function PlotDirectoryScreen() {
               <View style={styles.cardTop}>
                 <View style={styles.cardBadgesLeft}>
                   <View style={styles.plotPill}>
-                    <Text style={styles.plotBadge}>Plot {item.plotNo}</Text>
+                    <Text style={styles.plotBadge}>{item.plotNo}</Text>
                   </View>
 
                   {isAdmin && item.resetRequested && (
@@ -626,7 +689,9 @@ export default function PlotDirectoryScreen() {
                         size={12}
                         color={colors.danger}
                       />
-                      <Text style={styles.resetAlertText}>Reset Requested</Text>
+                      <Text style={styles.resetAlertText}>
+                        {t("resetRequestedBadge")}
+                      </Text>
                     </View>
                   )}
                 </View>
@@ -648,7 +713,7 @@ export default function PlotDirectoryScreen() {
                       },
                     ]}
                   >
-                    {STATUS_LABELS[item.plotStatus] ?? item.plotStatus}
+                    {getStatusLabel(item.plotStatus)}
                   </Text>
                 </View>
               </View>
@@ -658,7 +723,9 @@ export default function PlotDirectoryScreen() {
               )}
 
               {item.plotStatus === "Occupied - Tenant" && item.tenant?.name ? (
-                <Text style={styles.subText}>Tenant: {item.tenant.name}</Text>
+                <Text style={styles.subText}>
+                  {t("tenantTag")}: {item.tenant.name}
+                </Text>
               ) : null}
 
               {showContactControls ? (
@@ -670,8 +737,8 @@ export default function PlotDirectoryScreen() {
                       color={colors.muted}
                     />
                     <Text style={styles.phoneText}>
-                      {formatPhoneDisplay(contactPhone)}{" "}
-                      {isTenant ? "(Tenant)" : "(Owner)"}
+                      {formatPhoneDisplay(contactPhone)} (
+                      {isTenant ? t("tenantTag") : t("ownerTag")})
                     </Text>
                   </View>
 
@@ -682,7 +749,7 @@ export default function PlotDirectoryScreen() {
                       onPress={() => Linking.openURL(`tel:${contactPhone}`)}
                     >
                       <Ionicons name="call" size={15} color="#ffffff" />
-                      <Text style={styles.actionText}>Call</Text>
+                      <Text style={styles.actionText}>{t("call")}</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -699,7 +766,7 @@ export default function PlotDirectoryScreen() {
                         size={16}
                         color="#ffffff"
                       />
-                      <Text style={styles.actionText}>WhatsApp</Text>
+                      <Text style={styles.actionText}>{t("whatsapp")}</Text>
                     </TouchableOpacity>
                   </View>
                 </>
@@ -711,7 +778,7 @@ export default function PlotDirectoryScreen() {
                     color={colors.muted}
                   />
                   <Text style={styles.phoneText}>
-                    Contact details restricted to Committee Admins
+                    {t("openPlotPrivacyNote")}
                   </Text>
                 </View>
               ) : null}
@@ -744,7 +811,7 @@ export default function PlotDirectoryScreen() {
                             item.resetRequested && { color: colors.danger },
                           ]}
                         >
-                          Code
+                          {t("codeBtn")}
                         </Text>
                       </>
                     )}
@@ -760,7 +827,7 @@ export default function PlotDirectoryScreen() {
                       size={15}
                       color={colors.primary}
                     />
-                    <Text style={styles.editBtnText}>Edit</Text>
+                    <Text style={styles.editBtnText}>{t("edit")}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -773,7 +840,7 @@ export default function PlotDirectoryScreen() {
                       size={15}
                       color={colors.danger}
                     />
-                    <Text style={styles.deleteBtnText}>Delete</Text>
+                    <Text style={styles.deleteBtnText}>{t("delete")}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -803,10 +870,12 @@ export default function PlotDirectoryScreen() {
                 <View>
                   <Text style={styles.modalTitle}>
                     {editingPlotId
-                      ? `Edit Plot ${plotNo}`
-                      : "Register New Plot"}
+                      ? t("editPlotTitle", { plot: plotNo })
+                      : t("registerPlotTitle")}
                   </Text>
-                  <Text style={styles.modalSubtitle}>Krishna Parivaar</Text>
+                  <Text style={styles.modalSubtitle}>
+                    {t("profileSubtitle")}
+                  </Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -824,9 +893,11 @@ export default function PlotDirectoryScreen() {
               contentContainerStyle={styles.modalBody}
             >
               {/* Section 1: Plot & Occupancy */}
-              <Text style={styles.sectionHeading}>PLOT DETAILS</Text>
+              <Text style={styles.sectionHeading}>
+                {t("plotDetailsSection")}
+              </Text>
 
-              <Text style={styles.label}>Plot Number *</Text>
+              <Text style={styles.label}>{t("plotNumberLabel")}</Text>
               <AppInput
                 ref={plotNoRef}
                 placeholder="e.g. B75, A39, or B1-7"
@@ -838,9 +909,9 @@ export default function PlotDirectoryScreen() {
                 onSubmitEditing={() => ownerNameRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Occupancy Status *</Text>
+              <Text style={styles.label}>{t("occupancyStatusLabel")}</Text>
               <View style={styles.statusGrid}>
-                {PLOT_STATUS_OPTIONS.map((opt) => {
+                {statusOptions.map((opt) => {
                   const selected = plotStatus === opt.value;
                   return (
                     <TouchableOpacity
@@ -872,9 +943,11 @@ export default function PlotDirectoryScreen() {
               </View>
 
               {/* Section 2: Owner Info */}
-              <Text style={styles.sectionHeading}>OWNER DETAILS</Text>
+              <Text style={styles.sectionHeading}>
+                {t("ownerDetailsSection")}
+              </Text>
 
-              <Text style={styles.label}>Owner Full Name *</Text>
+              <Text style={styles.label}>{t("ownerFullNameLabel")}</Text>
               <AppInput
                 ref={ownerNameRef}
                 placeholder="e.g. Rajeshbhai Patel"
@@ -884,7 +957,7 @@ export default function PlotDirectoryScreen() {
                 onSubmitEditing={() => ownerPhoneRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Owner Mobile Number *</Text>
+              <Text style={styles.label}>{t("ownerMobileLabel")}</Text>
               <AppInput
                 ref={ownerPhoneRef}
                 placeholder="e.g. 98250 12345"
@@ -907,9 +980,11 @@ export default function PlotDirectoryScreen() {
               {/* Section 3: Tenant Info (Conditional) */}
               {plotStatus === "Occupied - Tenant" && (
                 <View style={styles.tenantBox}>
-                  <Text style={styles.sectionHeading}>RENTER DETAILS</Text>
+                  <Text style={styles.sectionHeading}>
+                    {t("renterDetailsSection")}
+                  </Text>
 
-                  <Text style={styles.label}>Renter Name *</Text>
+                  <Text style={styles.label}>{t("renterNameLabel")}</Text>
                   <AppInput
                     ref={tenantNameRef}
                     placeholder="e.g. Amitbhai Shah"
@@ -919,17 +994,30 @@ export default function PlotDirectoryScreen() {
                     onSubmitEditing={() => tenantPhoneRef.current?.focus()}
                   />
 
-                  <Text style={styles.label}>Renter Mobile Number *</Text>
+                  <Text style={styles.label}>{t("renterMobileLabel")}</Text>
                   <AppInput
                     ref={tenantPhoneRef}
-                    placeholder="10-digit mobile number"
+                    placeholder="e.g. 98250 12345"
                     keyboardType="phone-pad"
-                    maxLength={10}
+                    maxLength={11}
                     value={tenantPhone}
-                    onChangeText={setTenantPhone}
+                    onChangeText={(text) =>
+                      setTenantPhone(formatPhoneInput(text))
+                    }
                     returnKeyType="done"
                     onSubmitEditing={handleSavePlot}
                   />
+                </View>
+              )}
+
+              {Boolean(formError) && (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
                 </View>
               )}
             </ScrollView>
@@ -941,7 +1029,7 @@ export default function PlotDirectoryScreen() {
                 onPress={closeModal}
                 disabled={savingPlot}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t("cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -960,7 +1048,9 @@ export default function PlotDirectoryScreen() {
                       color="#ffffff"
                     />
                     <Text style={styles.saveBtnText}>
-                      {editingPlotId ? "Save Changes" : "Save & Send Code"}
+                      {editingPlotId
+                        ? t("saveChangesBtn")
+                        : t("saveAndSendCodeBtn")}
                     </Text>
                   </>
                 )}
@@ -1369,7 +1459,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     modalBody: {
       padding: 18,
-      paddingBottom: 8,
+      paddingBottom: 12,
     },
     sectionHeading: {
       fontSize: 11,
@@ -1416,6 +1506,22 @@ const createStyles = (colors: ThemeColors) =>
       paddingTop: 10,
       borderTopWidth: 1,
       borderTopColor: colors.border,
+    },
+    formErrorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.dangerLight,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 6,
+    },
+    formErrorText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
     },
     modalFooter: {
       flexDirection: "row",
