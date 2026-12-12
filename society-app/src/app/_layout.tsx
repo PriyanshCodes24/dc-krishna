@@ -10,6 +10,7 @@ import {
   Platform,
   AppState,
   Pressable,
+  LogBox,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
@@ -25,10 +26,18 @@ import Animated, {
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
 import { AlertProvider, useAlert } from "../context/AlertContext";
+import { LanguageProvider, useLanguage } from "../context/LanguageContext";
 import { AppInput, AppInputRef } from "../components/AppInput";
 import { PlotLoginModal } from "../components/PlotLoginModal";
+import { ProfileSettingsModal } from "../components/ProfileSettingsModal";
+import { LanguagePickerModal } from "../components/LanguagePickerModal";
 import { ThemeSwitch } from "../components/ThemeSwitch";
 import { spacing, radius } from "../theme";
+
+LogBox.ignoreLogs([
+  "[expo-notifications] Push notifications (remote notifications) are unavailable in Expo Go",
+  "`expo-notifications` functionality is not fully supported in Expo Go",
+]);
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -115,11 +124,12 @@ function AppTabs() {
     lockAdmin,
     isResidentLoggedIn,
     residentPlotNo,
-    openLoginModal,
   } = useAuth();
   const { isDark, colors } = useTheme();
   const { showAlert } = useAlert();
+  const { t } = useLanguage();
 
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [checking, setChecking] = useState(false);
@@ -255,8 +265,10 @@ function AppTabs() {
             <View style={styles.headerActions}>
               <ThemeSwitch />
 
+              {/* Profile & Settings Pill (replaces Login/Logout pill) */}
               <AnimatedHeaderPill
-                onPress={openLoginModal}
+                onPress={() => setProfileModalVisible(true)}
+                accessibilityLabel="Profile and Settings"
                 style={[
                   styles.pillBtn,
                   {
@@ -268,8 +280,10 @@ function AppTabs() {
                 ]}
               >
                 <Ionicons
-                  name={isResidentLoggedIn ? "person" : "person-outline"}
-                  size={14}
+                  name={
+                    isResidentLoggedIn ? "person-circle" : "settings-outline"
+                  }
+                  size={15}
                   color={isResidentLoggedIn ? colors.accent : colors.muted}
                 />
                 <Text
@@ -281,7 +295,7 @@ function AppTabs() {
                     },
                   ]}
                 >
-                  {isResidentLoggedIn ? residentPlotNo : "Login"}
+                  {isResidentLoggedIn ? residentPlotNo : t("headerProfile")}
                 </Text>
               </AnimatedHeaderPill>
 
@@ -309,7 +323,7 @@ function AppTabs() {
                     },
                   ]}
                 >
-                  {isAdmin ? "Admin" : "PIN"}
+                  {isAdmin ? t("headerAdmin") : t("headerPin")}
                 </Text>
               </AnimatedHeaderPill>
             </View>
@@ -319,7 +333,7 @@ function AppTabs() {
         <Tabs.Screen
           name="index"
           options={{
-            title: "Plots",
+            title: t("tabPlots"),
             tabBarIcon: ({ focused, color, size }) => (
               <AnimatedTabIcon
                 focused={focused}
@@ -334,7 +348,7 @@ function AppTabs() {
         <Tabs.Screen
           name="events"
           options={{
-            title: "Invites",
+            title: t("tabInvites"),
             tabBarIcon: ({ focused, color, size }) => (
               <AnimatedTabIcon
                 focused={focused}
@@ -349,7 +363,7 @@ function AppTabs() {
         <Tabs.Screen
           name="receipts"
           options={{
-            title: "Receipts",
+            title: t("tabReceipts"),
             tabBarIcon: ({ focused, color, size }) => (
               <AnimatedTabIcon
                 focused={focused}
@@ -364,7 +378,7 @@ function AppTabs() {
         <Tabs.Screen
           name="polls"
           options={{
-            title: "Polls",
+            title: t("tabPolls"),
             tabBarIcon: ({ focused, color, size }) => (
               <AnimatedTabIcon
                 focused={focused}
@@ -376,10 +390,12 @@ function AppTabs() {
             ),
           }}
         />
+        {/* Hidden from tab bar until committee sign-off */}
         <Tabs.Screen
           name="suggestions"
           options={{
             title: "Suggestions",
+            href: null,
             tabBarIcon: ({ focused, color, size }) => (
               <AnimatedTabIcon
                 focused={focused}
@@ -394,7 +410,7 @@ function AppTabs() {
         <Tabs.Screen
           name="contacts"
           options={{
-            title: "Contacts",
+            title: t("tabContacts"),
             tabBarIcon: ({ focused, color, size }) => (
               <AnimatedTabIcon
                 focused={focused}
@@ -410,7 +426,14 @@ function AppTabs() {
 
       <Animated.View pointerEvents="none" style={themeWashStyle} />
 
+      <ProfileSettingsModal
+        visible={profileModalVisible}
+        onClose={() => setProfileModalVisible(false)}
+      />
+
       <PlotLoginModal />
+
+      <LanguagePickerModal />
 
       <Modal
         visible={pinModalVisible}
@@ -477,7 +500,7 @@ function AppTabs() {
                 style={[styles.helperText, { color: colors.textSecondary }]}
               >
                 Enter the society PIN to manage plots, publish invites, issue
-                receipts, or reply to suggestions.
+                receipts, or manage useful numbers.
               </Text>
 
               <AppInput
@@ -534,11 +557,13 @@ function AppTabs() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <AlertProvider>
-        <AuthProvider>
-          <AppTabs />
-        </AuthProvider>
-      </AlertProvider>
+      <LanguageProvider>
+        <AlertProvider>
+          <AuthProvider>
+            <AppTabs />
+          </AuthProvider>
+        </AlertProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }
