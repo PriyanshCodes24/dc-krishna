@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ScrollView,
   RefreshControl,
   Modal,
@@ -23,6 +22,7 @@ import { AppInput, AppInputRef } from "../components/AppInput";
 // @ts-ignore socket.io-client types are not resolved through this package's exports map.
 import { io } from "socket.io-client";
 import { useAlert } from "../context/AlertContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const API_URL = `${API_BASE_URL}/polls`;
 const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
@@ -68,6 +68,7 @@ export default function PollsScreen() {
   } = useAuth();
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
+  const { t, isGujarati } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [polls, setPolls] = useState<Poll[]>([]);
@@ -81,6 +82,7 @@ export default function PollsScreen() {
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
 
   // Modal input refs
   const questionRef = useRef<AppInputRef>(null);
@@ -103,6 +105,12 @@ export default function PollsScreen() {
     setQuestion("");
     setDescription("");
     setOptions(["Yes", "No"]);
+    setFormError("");
+  };
+
+  const openCreateModal = () => {
+    resetForm();
+    setCreateModalVisible(true);
   };
 
   const closeCreateModal = () => {
@@ -193,11 +201,13 @@ export default function PollsScreen() {
   };
 
   const handleCreatePoll = async () => {
+    setFormError("");
     const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
     if (!question.trim() || cleanOptions.length < 2) {
-      showAlert(
-        "Missing Info",
-        "Enter a poll question and at least 2 options.",
+      setFormError(
+        isGujarati
+          ? "મતદાનનો પ્રશ્ન અને ઓછામાં ઓછા ૨ વિકલ્પો જરૂરી છે."
+          : "Enter a poll question and at least 2 options.",
       );
       return;
     }
@@ -227,7 +237,7 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      showAlert("Error", err.message);
+      setFormError(err.message || "Failed to create poll.");
     } finally {
       setSubmitting(false);
     }
@@ -237,18 +247,21 @@ export default function PollsScreen() {
     if (votingOptionId) return;
 
     if (poll.isClosed) {
-      showAlert("Voting Closed", "This poll is no longer accepting votes.");
+      showAlert(t("votingClosedTitle"), t("votingClosedMsg"), undefined, {
+        variant: "warning",
+      });
       return;
     }
 
     if (!isResidentLoggedIn || !residentToken) {
       showAlert(
-        "Sign In Required",
-        "Please sign in with your Plot No first so each plot gets one vote.",
+        t("signInRequiredTitle"),
+        t("signInVoteMsg"),
         [
-          { text: "Cancel", style: "cancel" },
-          { text: "Sign In", onPress: openLoginModal },
+          { text: t("cancel"), style: "cancel" },
+          { text: t("signInBtn"), onPress: openLoginModal },
         ],
+        { variant: "confirm" },
       );
       return;
     }
@@ -265,7 +278,12 @@ export default function PollsScreen() {
       });
       const updatedPoll = await parseJsonSafe(res);
       if (!res.ok) {
-        showAlert("Vote Failed", updatedPoll.error || "Could not record vote.");
+        showAlert(
+          t("voteFailedTitle"),
+          updatedPoll.error || "Could not record vote.",
+          undefined,
+          { variant: "danger" },
+        );
         return;
       }
 
@@ -275,7 +293,12 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      showAlert("Error", err.message || "Could not record vote.");
+      showAlert(
+        t("voteFailedTitle"),
+        err.message || "Could not record vote.",
+        undefined,
+        { variant: "danger" },
+      );
     } finally {
       setVotingOptionId(null);
     }
@@ -294,7 +317,12 @@ export default function PollsScreen() {
       });
       const updatedPoll = await parseJsonSafe(res);
       if (!res.ok) {
-        showAlert("Error", updatedPoll.error || "Failed to update poll.");
+        showAlert(
+          t("requestFailedTitle"),
+          updatedPoll.error || "Failed to update poll.",
+          undefined,
+          { variant: "danger" },
+        );
         return;
       }
       if (updatedPoll?._id) {
@@ -303,7 +331,9 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      showAlert("Error", err.message);
+      showAlert(t("requestFailedTitle"), err.message, undefined, {
+        variant: "danger",
+      });
     } finally {
       setTogglingPollId(null);
     }
@@ -311,12 +341,12 @@ export default function PollsScreen() {
 
   const handleDeletePoll = (poll: Poll) => {
     showAlert(
-      "Delete Poll?",
-      `Are you sure you want to delete "${poll.question}"? This cannot be undone.`,
+      t("deletePollTitle"),
+      t("deletePollMsg", { question: poll.question }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -328,16 +358,24 @@ export default function PollsScreen() {
               });
               const data = await parseJsonSafe(res);
               if (!res.ok) {
-                showAlert("Error", data.error || "Failed to delete poll.");
+                showAlert(
+                  t("requestFailedTitle"),
+                  data.error || "Failed to delete poll.",
+                  undefined,
+                  { variant: "danger" },
+                );
                 return;
               }
               setPolls((prev) => prev.filter((p) => p._id !== poll._id));
             } catch (err: any) {
-              showAlert("Error", err.message);
+              showAlert(t("requestFailedTitle"), err.message, undefined, {
+                variant: "danger",
+              });
             }
           },
         },
       ],
+      { variant: "danger" },
     );
   };
 
@@ -359,11 +397,13 @@ export default function PollsScreen() {
     });
   }, [polls, filter, residentPlotNo]);
 
+  const dateLocale = isGujarati ? "gu-IN" : "en-IN";
+
   if (loading && polls.length === 0) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.loadingText}>Loading society polls...</Text>
+        <Text style={styles.loadingText}>{t("loadingPolls")}</Text>
       </SafeAreaView>
     );
   }
@@ -382,23 +422,23 @@ export default function PollsScreen() {
             adjustsFontSizeToFit
             minimumFontScale={0.85}
           >
-            Society Polls
+            {t("pollsTitle")}
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Parivaar • One Vote Per Plot
+            {t("pollsSubtitle")}
           </Text>
         </View>
 
         {isAdmin && (
           <TouchableOpacity
             style={styles.newPollBtn}
-            onPress={() => setCreateModalVisible(true)}
+            onPress={openCreateModal}
             activeOpacity={0.85}
           >
             <View style={styles.newPollIconCircle}>
               <Ionicons name="add" size={15} color={colors.primary} />
             </View>
-            <Text style={styles.newPollBtnText}>New Poll</Text>
+            <Text style={styles.newPollBtnText}>{t("newPollBtn")}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -411,10 +451,9 @@ export default function PollsScreen() {
               <Ionicons name="stats-chart" size={17} color={colors.primary} />
             </View>
             <View>
-              <Text style={styles.summaryLabel}>Active Polls</Text>
+              <Text style={styles.summaryLabel}>{t("activePollsLabel")}</Text>
               <Text style={styles.summaryValue}>
-                {openCount} Open{" "}
-                <Text style={styles.summaryMuted}>/ {polls.length} Total</Text>
+                {t("openTotalCount", { open: openCount, total: polls.length })}
               </Text>
             </View>
           </View>
@@ -426,7 +465,9 @@ export default function PollsScreen() {
                 size={14}
                 color={colors.success}
               />
-              <Text style={styles.voterBadgeText}>Plot {residentPlotNo}</Text>
+              <Text style={styles.voterBadgeText}>
+                {t("plotBadgeLabel", { plot: residentPlotNo })}
+              </Text>
             </View>
           ) : (
             <TouchableOpacity
@@ -439,7 +480,7 @@ export default function PollsScreen() {
                 size={14}
                 color={colors.primary}
               />
-              <Text style={styles.signInChipText}>Sign In to Vote</Text>
+              <Text style={styles.signInChipText}>{t("signInToVoteBtn")}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -454,11 +495,14 @@ export default function PollsScreen() {
         >
           {(
             [
-              { key: "ALL", label: "All Polls" },
-              { key: "OPEN", label: `Open (${openCount})` },
-              { key: "CLOSED", label: "Closed" },
+              { key: "ALL", label: t("allPollsFilter") },
+              {
+                key: "OPEN",
+                label: t("openPollsFilter", { count: openCount }),
+              },
+              { key: "CLOSED", label: t("closedPollsFilter") },
               ...(residentPlotNo
-                ? [{ key: "MY_VOTES" as const, label: "My Votes" }]
+                ? [{ key: "MY_VOTES" as const, label: t("myVotesFilter") }]
                 : []),
             ] as const
           ).map((tab) => {
@@ -506,11 +550,9 @@ export default function PollsScreen() {
                 color={colors.primary}
               />
             </View>
-            <Text style={styles.emptyTitle}>No polls found</Text>
+            <Text style={styles.emptyTitle}>{t("noPollsFound")}</Text>
             <Text style={styles.emptySub}>
-              {filter !== "ALL"
-                ? "Try switching filter tabs above to view other polls."
-                : "No society polls have been published yet."}
+              {filter !== "ALL" ? t("noPollsFilterSub") : t("noPollsEmptySub")}
             </Text>
           </View>
         ) : (
@@ -525,11 +567,14 @@ export default function PollsScreen() {
                 opt.votes?.includes(residentPlotNo!),
               );
             const formattedDate = item.createdAt
-              ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+              ? new Date(item.createdAt).toLocaleDateString(dateLocale, {
                   day: "2-digit",
                   month: "short",
                 })
               : null;
+
+            const plotUnit =
+              totalVotes === 1 ? t("plotSingular") : t("plotPlural");
 
             return (
               <View key={item._id} style={sharedStyles.card}>
@@ -560,7 +605,9 @@ export default function PollsScreen() {
                             : styles.statusTextOpen,
                         ]}
                       >
-                        {item.isClosed ? "CLOSED" : "OPEN"}
+                        {item.isClosed
+                          ? t("pollStatusClosed")
+                          : t("pollStatusOpen")}
                       </Text>
                     </View>
 
@@ -576,7 +623,7 @@ export default function PollsScreen() {
                       color={colors.primary}
                     />
                     <Text style={styles.totalVotes}>
-                      {totalVotes} {totalVotes === 1 ? "Plot" : "Plots"}
+                      {totalVotes} {plotUnit}
                     </Text>
                   </View>
                 </View>
@@ -599,6 +646,8 @@ export default function PollsScreen() {
                       Boolean(residentPlotNo) &&
                       opt.votes?.includes(residentPlotNo!);
                     const isVotingThis = votingOptionId === opt._id;
+                    const voteUnit =
+                      count === 1 ? t("voteSingular") : t("votePlural");
 
                     return (
                       <TouchableOpacity
@@ -656,7 +705,9 @@ export default function PollsScreen() {
                               </Text>
                               {isMyVote && (
                                 <Text style={styles.myPlotTag}>
-                                  Your Vote ({residentPlotNo})
+                                  {t("yourVoteTag", {
+                                    plot: residentPlotNo || "",
+                                  })}
                                 </Text>
                               )}
                             </View>
@@ -672,7 +723,7 @@ export default function PollsScreen() {
                               {pct}%
                             </Text>
                             <Text style={styles.voteCountSub}>
-                              {count} {count === 1 ? "vote" : "votes"}
+                              {count} {voteUnit}
                             </Text>
                           </View>
                         </View>
@@ -685,8 +736,8 @@ export default function PollsScreen() {
                 {!item.isClosed && (
                   <Text style={styles.tapHint}>
                     {hasVotedOnPoll
-                      ? "Tap another option anytime to change your plot's vote"
-                      : "Tap an option above to cast your plot's vote"}
+                      ? t("tapToChangeVoteHint")
+                      : t("tapToCastVoteHint")}
                   </Text>
                 )}
 
@@ -710,10 +761,10 @@ export default function PollsScreen() {
                       />
                       <Text style={styles.adminCloseText}>
                         {togglingPollId === item._id
-                          ? "Updating..."
+                          ? t("updatingStatusBtn")
                           : item.isClosed
-                            ? "Reopen Poll"
-                            : "Close Voting"}
+                            ? t("reopenPollBtn")
+                            : t("closeVotingBtn")}
                       </Text>
                     </TouchableOpacity>
 
@@ -727,7 +778,7 @@ export default function PollsScreen() {
                         size={14}
                         color={colors.danger}
                       />
-                      <Text style={styles.adminDeleteText}>Delete</Text>
+                      <Text style={styles.adminDeleteText}>{t("delete")}</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -760,9 +811,9 @@ export default function PollsScreen() {
                   />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>Create Society Poll</Text>
+                  <Text style={styles.modalTitle}>{t("createPollTitle")}</Text>
                   <Text style={styles.modalSubtitle}>
-                    Krishna Parivaar • 1 Vote Per Plot
+                    {t("createPollSubtitle")}
                   </Text>
                 </View>
               </View>
@@ -781,41 +832,55 @@ export default function PollsScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.sectionHeading}>POLL QUESTION</Text>
+              <Text style={styles.sectionHeading}>
+                {t("pollQuestionSection")}
+              </Text>
 
-              <Text style={styles.label}>Question *</Text>
+              <Text style={styles.label}>{t("questionLabel")}</Text>
               <AppInput
                 ref={questionRef}
-                placeholder="e.g. Install solar lights near Gate 2?"
+                placeholder={t("questionPlaceholder")}
                 value={question}
                 onChangeText={setQuestion}
                 returnKeyType="next"
                 onSubmitEditing={() => descriptionRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Extra Details (Optional)</Text>
+              <Text style={styles.label}>{t("extraDetailsLabel")}</Text>
               <AppInput
                 ref={descriptionRef}
-                placeholder="e.g. Estimated cost ₹15,000 from maintenance fund"
+                placeholder={t("extraDetailsPlaceholder")}
                 value={description}
                 onChangeText={setDescription}
                 multiline
               />
 
               <View style={styles.choicesHeaderRow}>
-                <Text style={styles.sectionHeading}>CHOICES (2–5)</Text>
+                <Text style={styles.sectionHeading}>{t("choicesSection")}</Text>
                 <View style={styles.presetRow}>
                   <TouchableOpacity
                     style={styles.presetChip}
-                    onPress={() => setOptions(["Yes", "No"])}
+                    onPress={() =>
+                      setOptions(isGujarati ? ["હા", "ના"] : ["Yes", "No"])
+                    }
                   >
-                    <Text style={styles.presetChipText}>Yes / No</Text>
+                    <Text style={styles.presetChipText}>
+                      {t("presetYesNo")}
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.presetChip}
-                    onPress={() => setOptions(["Agree", "Disagree", "Neutral"])}
+                    onPress={() =>
+                      setOptions(
+                        isGujarati
+                          ? ["સંમત", "અસંમત", "તટસ્થ"]
+                          : ["Agree", "Disagree", "Neutral"],
+                      )
+                    }
                   >
-                    <Text style={styles.presetChipText}>Agree / Disagree</Text>
+                    <Text style={styles.presetChipText}>
+                      {t("presetAgreeDisagree")}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -829,7 +894,7 @@ export default function PollsScreen() {
                         ref={(el) => {
                           optionRefs.current[idx] = el;
                         }}
-                        placeholder={`Option ${idx + 1}`}
+                        placeholder={t("optionPlaceholder", { num: idx + 1 })}
                         value={opt}
                         onChangeText={(val) => updateOptionText(idx, val)}
                         returnKeyType={isLast ? "done" : "next"}
@@ -868,8 +933,21 @@ export default function PollsScreen() {
                     size={18}
                     color={colors.primary}
                   />
-                  <Text style={styles.addOptText}>Add Another Option</Text>
+                  <Text style={styles.addOptText}>
+                    {t("addAnotherOptionBtn")}
+                  </Text>
                 </TouchableOpacity>
+              )}
+
+              {Boolean(formError) && (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
+                </View>
               )}
             </ScrollView>
 
@@ -880,7 +958,7 @@ export default function PollsScreen() {
                 onPress={closeCreateModal}
                 disabled={submitting}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t("cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -898,7 +976,9 @@ export default function PollsScreen() {
                       size={16}
                       color="#ffffff"
                     />
-                    <Text style={styles.submitBtnText}>Publish Poll</Text>
+                    <Text style={styles.submitBtnText}>
+                      {t("publishPollBtn")}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1013,11 +1093,6 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 15.5,
       fontWeight: "800",
       color: colors.text,
-    },
-    summaryMuted: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: colors.muted,
     },
     voterBadge: {
       flexDirection: "row",
@@ -1413,6 +1488,22 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.primary,
       fontWeight: "700",
       fontSize: 13.5,
+    },
+    formErrorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.dangerLight,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 4,
+    },
+    formErrorText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
     },
     modalFooter: {
       flexDirection: "row",

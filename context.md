@@ -1,10 +1,12 @@
+### Updated `CONTEXT.md`
+
 ```markdown
 # DC Krishna — Project Context
 
 ## 1. Project Identity & Purpose
 - **App Name:** DC Krishna (`com.dckrishna.societyapp`, slug: `dc-krishna`)
 - **Community:** Krishna Parivaar, Dharti City (Gujarat, India)
-- **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for **Krishna Parivaar** (`B1–B137` including merged ranges, plus the 9 registered Krishna A-series houses: `A39`, `A40`, `A46`, `A87-93`, `A91`, `A100`, `A103`, `A107`, `A131`), designed to be clear and accessible for residents (including older residents) alongside efficient workflows for Committee Admins.
+- **Audience & Roles:** Mobile-first residential society management app built with the MERN stack + Expo (TypeScript) exclusively for **Krishna Parivaar** (`B1–B137` including merged ranges, plus the 9 registered Krishna A-series houses: `A39`, `A40`, `A46`, `A87-93`, `A91`, `A100`, `A103`, `A107`, `A131`), designed to be clear and accessible for residents (including older residents) in both **English** and **ગુજરાતી** alongside efficient workflows for Committee Admins.
   - **Residents:** Sign in with their Plot No (`PlotLoginModal` with live plot/owner search dropdown, verified via a single-use **6-digit Committee Setup Code** sent on WhatsApp + personal password) to view plot-scoped receipts, vote or switch votes on open polls, RSVP to meetings/events, set reminders, browse useful society/helpline numbers with 1-tap Call/WhatsApp, and submit/track private suggestions.
   - **Committee Admins:** Unlock management capabilities with the Committee Admin PIN (`x-admin-pin`) to add/edit/delete plots (auto-opening WhatsApp with the generated 6-digit setup code), issue/reset setup codes on demand, view private owner/tenant phone numbers, publish invites, issue and delete receipts with collector attribution, view ledger totals, create/close/delete polls, manage useful numbers, and manage suggestions.
 
@@ -26,7 +28,7 @@
 ```text
 DC-Krishna/
 ├── CONTEXT.md
-├── ROADMAP.md                  # Completed V2/V2.1/V2.2 milestones & V2.3/V3 launch plan
+├── ROADMAP.md                  # Completed V2/V2.1/V2.2/V2.3 milestones & V2.4/V3 launch plan
 ├── .vscode/
 │   └── tasks.json              # Parallel "Start DC-Krishna" task (backend + frontend, bound to Ctrl+N)
 ├── backend/
@@ -59,7 +61,7 @@ DC-Krishna/
     ├── assets/images/icon.png  # 1024x1024 DC Krishna app icon & splash logo
     └── app/
         ├── (tabs)/
-        │   ├── _layout.tsx       # Root Tabs, ThemeSwitch header toggle, plot login/PIN pills, PIN modal, cross-fade veil, OTA
+        │   ├── _layout.tsx       # Root Tabs, ThemeSwitch, EN/ગુજરાતી toggle, plot login/PIN pills, PIN modal, OTA
         │   ├── index.tsx         # Plot Directory (search, occupancy filters, XXXXX XXXXX phone format, WhatsApp code handoff, CRUD)
         │   ├── events.tsx        # Meetings & Invites (filters, calendar badges, RSVP, reminders, publish modal)
         │   ├── receipts.tsx      # Maintenance Receipts (PDF download/share, plot/admin views, totals, create & delete)
@@ -68,12 +70,15 @@ DC-Krishna/
         │   └── contacts.tsx      # Useful Numbers Directory (search, category filters, 1-tap Call/WhatsApp + admin CRUD)
         ├── components/
         │   ├── AppInput.tsx          # Theme-aware TextInput wrapper (legible text & placeholders in Light & Dark modes)
-        │   ├── PlotLoginModal.tsx    # 2-step plot login w/ live search dropdown, 6-digit setup code, reset request & notice modal
+        │   ├── CustomAlertModal.tsx  # Theme-aware modal alert component (success, warning, danger, confirm variants)
+        │   ├── PlotLoginModal.tsx    # 2-step plot login w/ live search dropdown, 6-digit setup code, reset request & inline banners
         │   ├── ThemeSwitch.tsx       # Spring-animated Sun/Moon pill switch with press detent, glow halo & icon rotation
         │   ├── ThemedText.tsx        # ThemeContext-backed text helper with RN 0.88 string fontWeights & ThemeColors
         │   └── ThemedView.tsx        # ThemeContext-backed view helper with lightColor/darkColor overrides & ThemeColors
         ├── context/
+        │   ├── AlertContext.tsx      # Global showAlert() hook replacing native Alert.alert across screens
         │   ├── AuthContext.tsx       # Resident token/plot session (setupCode activation) + Committee Admin PIN unlock/lock state
+        │   ├── LanguageContext.tsx   # Persistent English / ગુજરાતી language state + t() interpolation helper
         │   └── ThemeContext.tsx      # Light/Dark theme state, persistent AsyncStorage preference, ThemeColors, sharedStyles
         ├── services/
         │   ├── pdfReceipt.ts         # Receipt HTML-to-PDF letterhead, 1-tap Android MediaStore Downloads save & Share
@@ -92,14 +97,20 @@ DC-Krishna/
 
 ### Root Layout & Navigation (`app/(tabs)/_layout.tsx`)
 
-* **Tabs:** `Plots` (`index`), `Invites` (`events`), `Receipts` (`receipts`), `Polls` (`polls`), `Suggestions` (`suggestions`), and `Contacts` (`contacts`).
+* **Tabs:** `Plots` (`index`), `Invites` (`events`), `Receipts` (`receipts`), `Polls` (`polls`), `Suggestions` (`suggestions`), and `Contacts` (`contacts`), dynamically localized via `useLanguage()`.
 * **Header Actions:**
+* Language toggle pill (`EN` / `ગુજરાતી`) backed by `LanguageContext` (`AsyncStorage` persistence).
 * Animated sliding `ThemeSwitch` component (`54×28` pill with spring press detent, spring-interpolated thumb glide, ambient transition glow halo, and rotating Sun/Moon cross-fade).
 * Resident login pill showing active `residentPlotNo` when signed in or `Login` otherwise; opens `PlotLoginModal`.
 * Admin PIN pill showing `Admin` (unlocked) or `PIN` (locked); opening when locked displays the Committee Admin PIN modal (`4–6` digit PIN checked via `unlockAdmin`).
 
 
-* **Theme Transition & OTA Updates:** Updates theme colors smoothly without forcing a full `<Tabs>` tree remount, paired with a subtle cross-fade overlay (`themeWashStyle`) on `isDark` changes and animated `StatusBar`. In non-dev builds when `Updates.isEnabled` is true, checks `Updates.checkForUpdateAsync()` on mount and on `AppState` becoming `"active"`, offering an `Update Now` reload prompt when an update is downloaded.
+* **Theme Transition & OTA Updates:** Updates theme colors smoothly without forcing a full `<Tabs>` tree remount, paired with a subtle cross-fade overlay (`themeWashStyle`) on `isDark` changes and animated `StatusBar`. In non-dev builds when `Updates.isEnabled` is true, checks `Updates.checkForUpdateAsync()` on mount and on `AppState` becoming `"active"`, offering a themed `Update Now` reload prompt when an update is downloaded.
+
+### Custom Alert System (`context/AlertContext.tsx` & `components/CustomAlertModal.tsx`)
+
+* Replaces native `Alert.alert` popups across the app with a theme-aware modal supporting semantic variants (`success`, `warning`, `danger`, `confirm`) and localized button labels.
+* **Modal Stacking Rule:** Validation errors inside open `<Modal>` forms render via inline `formErrorBox` banners rather than triggering a second modal on top of an active Android `<Modal>`.
 
 ### Login & Plot Activation (`app/components/PlotLoginModal.tsx`)
 
@@ -112,11 +123,11 @@ DC-Krishna/
 * **Validation & Sorting:** Backend (`utils/plotHelper.js`) enforces `B1–B137` (single plots and merged ranges like `B1-7`, `B132-135`) and the 9 Krishna Parivaar A-series plots (`A39`, `A40`, `A46`, `A87-93`, `A91`, `A100`, `A103`, `A107`, `A131`), normalizing trailing `-A`/`-B` suffixes into prefixes. Frontend sorts naturally via `parsePlotOrder`.
 * **Search, Filters & Phone Formatting:** Searches `plotNo`, `owner.name`, `tenant.name`, and permitted `owner.phone` values; filters by `All Plots`, `Occupied`, or `Open Plots`. Displays phone numbers formatted as `XXXXX XXXXX` via `formatPhoneDisplay` and formats live input via `formatPhoneInput`.
 * **Automated WhatsApp Setup Code Handoff:** Adding a new plot (`POST /plots`) returns a generated 6-digit `setupCode` and automatically opens WhatsApp (`https://wa.me/91...`) to the resident (Tenant if `Occupied - Tenant`, otherwise Owner) with a pre-filled Krishna Parivaar activation message. Admin plot cards also show a **Reset Requested** alert badge when flagged by a resident and a 1-tap **Code** button (`POST /auth/reset-plot-password`) to issue a fresh 6-digit code via WhatsApp.
-* **Statuses & Admin CRUD:** Backend stores canonical enums (`Occupied - Owner`, `Occupied - Tenant`, `Vacant House`, `Open Plot`) while UI cards and the Register/Edit Plot modal display clear resident-friendly labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`).
+* **Statuses & Admin CRUD:** Backend stores canonical enums (`Occupied - Owner`, `Occupied - Tenant`, `Vacant House`, `Open Plot`) while UI cards and the Register/Edit Plot modal display localized resident-friendly labels (`Self Occupied`, `On Rent`, `Empty House`, `Open Plot`).
 
 ### Meetings & Invites (`app/(tabs)/events.tsx`)
 
-* **Feed & Filters:** Sorted newest-first by `eventDate`; filterable by `All`, `Upcoming`, `Meetings`, and `Events`.
+* **Feed & Filters:** Sorted newest-first by `eventDate` with locale-aware date formatting (`en-IN` / `gu-IN`); filterable by `All`, `Upcoming`, `Meetings`, and `Events`.
 * **Resident Actions:** Toggle plot RSVP (`PATCH /events/:id/rsvp`) showing attending plot chips (highlighting the signed-in plot) and schedule reminders via `scheduleEventReminder`.
 * **Admin Publish:** Modal (`POST /events`) supporting `Meeting` or `Event`, title, agenda/description, venue, and native date/time pickers.
 
@@ -131,8 +142,7 @@ DC-Krishna/
 
 ### Useful Numbers Directory (`app/(tabs)/contacts.tsx`)
 
-* **Directory & Category Filters:** Publicly readable society & helpline directory (`/api/useful-numbers`) sorted by category priority (`Emergency`, `Society`, `Maintenance`, `Local Services`), with instant search and category filter pills.
-* **1-Tap Actions & Formatting:** Displays formatted phone numbers (`formatPhoneDisplay`) with `Call <phone>` (`tel:`) on all entries and `WhatsApp` (`https://wa.me/91...`) for 10+ digit numbers (auto-hidden for short helplines like `100` or `108`). Committee Admins (`x-admin-pin`) can add, edit, and delete entries with live `formatContactPhoneInput` formatting.
+* **Directory & Search:** Publicly readable society & helpline directory (`/api/useful-numbers`) with instant search across role, name, and phone number, localized role labels, and 1-tap `Call` (`tel:`) + `WhatsApp` (`https://wa.me/91...`) for 10+ digit numbers (auto-hidden for short helplines like `100` or `108`). Committee Admins (`x-admin-pin`) can add, edit, and delete entries with live `formatContactPhoneInput` formatting.
 
 ### Private Suggestion Box (`app/(tabs)/suggestions.tsx`)
 
@@ -142,14 +152,14 @@ DC-Krishna/
 
 ## 5. Feature Ownership (Vertical Slices)
 
-* **Plots, Receipts, Polls, Useful Numbers, Suggestions, Auth, Real-Time & Theme Infrastructure (Priyansh):**
+* **Plots, Receipts, Polls, Useful Numbers, Suggestions, Auth, Real-Time, Alerts, Localization & Theme Infrastructure (Priyansh):**
 * `backend/models/Plot.js`, `backend/routes/plots.js`, `app/(tabs)/index.tsx`
 * `backend/models/Receipt.js`, `backend/routes/receipts.js`, `app/(tabs)/receipts.tsx`, `services/pdfReceipt.ts`
 * `backend/models/Poll.js`, `backend/routes/polls.js`, `app/(tabs)/polls.tsx`
 * `backend/models/UsefulNumber.js`, `backend/routes/usefulNumbers.js`, `app/(tabs)/contacts.tsx`
 * `backend/models/Suggestion.js`, `backend/routes/suggestions.js`, `app/(tabs)/suggestions.tsx`
 * `backend/routes/auth.js`, `backend/middleware/adminAuth.js`, `backend/middleware/residentAuth.js`, `backend/utils/plotHelper.js`
-* `theme.ts`, `config/api.ts`, `utils/formatPhone.ts`, `context/AuthContext.tsx`, `context/ThemeContext.tsx`, `components/AppInput.tsx`, `components/PlotLoginModal.tsx`, `components/ThemeSwitch.tsx`, `components/ThemedText.tsx`, `components/ThemedView.tsx`
+* `theme.ts`, `config/api.ts`, `utils/formatPhone.ts`, `context/AuthContext.tsx`, `context/ThemeContext.tsx`, `context/AlertContext.tsx`, `context/LanguageContext.tsx`, `components/AppInput.tsx`, `components/CustomAlertModal.tsx`, `components/PlotLoginModal.tsx`, `components/ThemeSwitch.tsx`, `components/ThemedText.tsx`, `components/ThemedView.tsx`
 
 
 * **Meetings, Event Invites & UI Typography Polish (Dhruval):**
@@ -171,8 +181,9 @@ DC-Krishna/
 * Combine `colors`, `typography`, `spacing`, and `radius` inside `createStyles(colors: ThemeColors)` via `useMemo(() => createStyles(colors), [colors])`.
 
 
-* **Theme & TypeScript Rules (RN `0.88.1`):**
-* Use `colors.*` tokens for all surfaces, borders, text, and semantic states, and `<AppInput>` instead of raw `<TextInput>` for Android placeholder/text legibility.
+* **Theme, Alerts, Localization & TypeScript Rules (RN `0.88.1`):**
+* Use `colors.*` tokens for all surfaces, borders, text, and semantic states, `<AppInput>` instead of raw `<TextInput>` for Android placeholder/text legibility, `useAlert().showAlert()` instead of native `Alert.alert`, and `useLanguage().t()` for all UI copy.
+* Inside open `<Modal>` components, display validation errors using an inline `formErrorBox` banner instead of calling `showAlert` while the modal is open.
 * Avoid spreading `StyleSheet.absoluteFillObject` inside `StyleSheet.create` or inline Reanimated style arrays—specify `position: "absolute"`, `top: 0`, `right: 0`, `bottom: 0`, `left: 0` explicitly.
 * Return array expressions `[pressed && styles.pressed]` instead of bare `pressed && styles.pressed` in `Pressable` `style` callbacks.
 
@@ -185,9 +196,11 @@ DC-Krishna/
 
 ## 7. Completed & Upcoming Roadmap
 
-* **Completed (V2, V2.1 & V2.2):** Light/dark mode theming + refined dark palette (`#0b1120` / `#162032`) + spring-animated sliding `ThemeSwitch`, DC Krishna & **Krishna Parivaar** branding, 6-digit setup codes with automated WhatsApp handoff + resident reset requests, live plot/owner search dropdown in `PlotLoginModal`, Krishna Parivaar plot validation (`B1–B137` + 9 A-wing allowlist), `XXXXX XXXXX` phone formatting (`formatPhone.ts`), Useful Numbers directory (`contacts.tsx`), role-scoped Plot Directory privacy, Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking + admin deletion + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Private Suggestion Box, OTA update checks, and `Ctrl+N` dual-server dev task.
+* **Completed (V2, V2.1, V2.2 & V2.3):** Light/dark mode theming + refined dark palette (`#0b1120` / `#162032`) + spring-animated sliding `ThemeSwitch`, DC Krishna & **Krishna Parivaar** branding, 6-digit setup codes with automated WhatsApp handoff + resident reset requests, live plot/owner search dropdown in `PlotLoginModal`, Krishna Parivaar plot validation (`B1–B137` + 9 A-wing allowlist), `XXXXX XXXXX` phone formatting (`formatPhone.ts`), Useful Numbers directory (`contacts.tsx`), role-scoped Plot Directory privacy, Meetings & Invites with RSVPs and reminders, server-scoped Maintenance Receipts + collector tracking + admin deletion + 1-tap `Downloads/` PDF saving, Society Polls with atomic one-vote-per-plot and Socket.IO sync, Private Suggestion Box, Custom Themed Alert Boxes (`AlertContext` + `CustomAlertModal`), English & ગુજરાતી bilingual support (`LanguageContext`), OTA update checks, and `Ctrl+N` dual-server dev task.
 * **Upcoming (Tracked in `ROADMAP.md`):**
-1. **Custom Themed Alert Boxes:** Replace native `Alert.alert` popups across all screens with a unified theme-aware custom alert modal.
-2. **Gujarati & English Language Selection:** Add persistent bilingual support (`English` / `ગુજરાતી`) across navigation, labels, status badges, and prompts.
-3. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A39 ▾`) and deduplicate poll votes by verified mobile number.
-4. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
+1. **Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls:** Link plots sharing the same mobile number with a header switcher pill (`A39 ▾`) and deduplicate poll votes by verified mobile number.
+2. **Admin Poll Voter Breakdown:** Expandable admin voter list on poll cards showing which plots selected each option.
+
+
+
+```

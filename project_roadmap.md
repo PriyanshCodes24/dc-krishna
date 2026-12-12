@@ -4,7 +4,7 @@ This document tracks completed milestones, committee feedback for initial launch
 
 ---
 
-## 1. Completed V2, V2.1 & V2.2 Milestones
+## 1. Completed V2, V2.1, V2.2 & V2.3 Milestones
 
 ### A. App & Community Branding + 1-Tap Receipt Downloads (Live)
 - Rebranded app name, launcher icon, and splash screen (`#0c1b33`) to **DC Krishna**, and updated community terminology across the app and backend to **Krishna Parivaar**.
@@ -31,21 +31,21 @@ This document tracks completed milestones, committee feedback for initial launch
 - Strictly **1 vote per Krishna Parivaar plot**, enforced atomically on the backend with real-time **Socket.IO** updates and Committee Admin poll controls.
 - Full Light & Dark mode support across all tabs, inputs, `PlotLoginModal`, and themed in-app sign-in/sign-out notices, plus a `Ctrl+N` workspace task to launch backend and frontend together.
 
+### G. Custom Themed Alert Boxes (`AlertContext` & `CustomAlertModal`) (Live)
+- Replaced native OS `Alert.alert` dialogs across screens with a unified, theme-aware custom modal component (`CustomAlertModal.tsx` + `AlertContext.tsx`) supporting semantic variants (`success`, `warning`, `danger`, `confirm`) and elder-friendly button targets, paired with inline `formErrorBox` banners inside open `<Modal>` forms.
+
+### H. Gujarati & English Bilingual Support (`LanguageContext`) (Live)
+- Added persistent **English / ગુજરાતી** language selection (`LanguageContext.tsx` + header `EN` / `ગુજરાતી` toggle pill) with localized navigation tabs, screen headers, filter pills, status badges, date formats (`en-IN` / `gu-IN`), alerts, and modal forms across the app.
+
 ---
 
-## 2. Remaining V2.3 Polish & UX Upgrades
+## 2. Remaining V2.4 Polish & UX Upgrades
 
-### A. Custom Themed Alert Boxes (`CustomAlert` / `AlertContext`)
-- Replace native OS `Alert.alert` dialogs across all screens (`index.tsx`, `contacts.tsx`, `receipts.tsx`, `polls.tsx`, `events.tsx`, `suggestions.tsx`, `PlotLoginModal.tsx`, `_layout.tsx`) with a unified, theme-aware custom modal component matching Light & Dark mode colors, typography, and elder-friendly button targets.
-
-### B. Gujarati & English Language Selection (`i18n` / `LanguageContext`)
-- Add persistent **English / ગુજરાતી** language selection (with a quick header or settings toggle) so residents—especially elders in Krishna Parivaar—can navigate tabs, buttons, statuses, and prompts in Gujarati or English.
-
-### C. Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls (`auth.js`, `AuthContext.tsx`, `polls.js`)
+### A. Multi-Plot Owner Linking & 1-Vote-Per-Owner Polls (`auth.js`, `AuthContext.tsx`, `polls.js`)
 - Automatically link multiple plots registered under the same mobile number under one resident session with a header switcher pill (`A39 ▾`).
 - Deduplicate poll votes by verified mobile number so multi-plot owners cast **1 vote per owner** while viewing receipts across all their linked plots.
 
-### D. Admin Poll Voter Breakdown (`polls.tsx`)
+### B. Admin Poll Voter Breakdown (`polls.tsx`)
 - Add an **Admin-only expandable voter list** on each poll card showing which specific plots voted for each option.
 
 ---

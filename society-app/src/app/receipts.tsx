@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  Alert,
   ScrollView,
   Modal,
   KeyboardAvoidingView,
@@ -27,27 +26,29 @@ import { AppInput, AppInputRef } from "../components/AppInput";
 import { ThemeColors, spacing, radius } from "../theme";
 import { API_BASE_URL } from "../config/api";
 import { useAlert } from "../context/AlertContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const API_URL = `${API_BASE_URL}/receipts`;
 
 const PURPOSE_OPTIONS = [
-  "Annual Maintenance 2026",
-  "Navratri / Festival Fund",
-  "Temple / Ganesh Utsav Fund",
-  "Development / Repair Fund",
-  "Other (Custom)...",
+  { value: "Annual Maintenance 2026", gu: "વાર્ષિક મેન્ટેનન્સ ૨૦૨૬" },
+  { value: "Navratri / Festival Fund", gu: "નવરાત્રી / તહેવાર ફંડ" },
+  { value: "Temple / Ganesh Utsav Fund", gu: "મંદિર / ગણેશ ઉત્સવ ફંડ" },
+  { value: "Development / Repair Fund", gu: "વિકાસ / સમારકામ ફંડ" },
+  { value: "Other (Custom)...", gu: "અન્ય (જાતે લખો)..." },
 ] as const;
 
 type PaymentMode = "Cash" | "UPI" | "Cheque" | "Bank Transfer";
 
 const PAYMENT_MODES: {
   value: PaymentMode;
+  gu: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { value: "Cash", icon: "cash-outline" },
-  { value: "UPI", icon: "phone-portrait-outline" },
-  { value: "Cheque", icon: "document-text-outline" },
-  { value: "Bank Transfer", icon: "business-outline" },
+  { value: "Cash", gu: "રોકડ (Cash)", icon: "cash-outline" },
+  { value: "UPI", gu: "UPI", icon: "phone-portrait-outline" },
+  { value: "Cheque", gu: "ચેક (Cheque)", icon: "document-text-outline" },
+  { value: "Bank Transfer", gu: "બેંક ટ્રાન્સફર", icon: "business-outline" },
 ];
 
 interface Receipt extends ReceiptData {
@@ -70,6 +71,7 @@ export default function ReceiptsScreen() {
 
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
+  const { t, isGujarati } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -82,6 +84,7 @@ export default function ReceiptsScreen() {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [purposeModalVisible, setPurposeModalVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
   const [busyReceiptId, setBusyReceiptId] = useState<string | null>(null);
   const [deletingReceiptId, setDeletingReceiptId] = useState<string | null>(
     null,
@@ -115,6 +118,28 @@ export default function ReceiptsScreen() {
   const generatedByRef = useRef<AppInputRef>(null);
   const transactionRefInputRef = useRef<AppInputRef>(null);
 
+  const getPurposeDisplay = useCallback(
+    (purposeValue: string) => {
+      const found = PURPOSE_OPTIONS.find(
+        (opt) => opt.value.toLowerCase() === purposeValue.toLowerCase(),
+      );
+      if (!found) return purposeValue;
+      return isGujarati ? found.gu : found.value;
+    },
+    [isGujarati],
+  );
+
+  const getModeDisplay = useCallback(
+    (modeValue: string) => {
+      const found = PAYMENT_MODES.find(
+        (m) => m.value.toLowerCase() === modeValue.toLowerCase(),
+      );
+      if (!found) return modeValue;
+      return isGujarati ? found.gu : found.value;
+    },
+    [isGujarati],
+  );
+
   useEffect(() => {
     if (!createModalVisible) return;
     const timer = setTimeout(() => {
@@ -137,6 +162,7 @@ export default function ReceiptsScreen() {
     setPaymentMode("Cash");
     setTransactionRef("");
     setGeneratedBy(defaultCollector);
+    setFormError("");
   }, [defaultCollector]);
 
   const openCreateModal = () => {
@@ -198,29 +224,36 @@ export default function ReceiptsScreen() {
   }, [fetchReceipts]);
 
   const handleSaveReceipt = async () => {
+    setFormError("");
     const cleanPlot = plotNo.trim().toUpperCase();
     const cleanPayer = payerName.trim();
     const cleanCollector = generatedBy.trim();
     const numericAmount = Number(amount.trim());
 
     if (!cleanPlot || !cleanPayer || !amount.trim() || !cleanCollector) {
-      showAlert(
-        "Missing Info",
-        "Plot No, Payer Name, Amount, and Collected By are required.",
+      setFormError(
+        isGujarati
+          ? "પ્લોટ નંબર, ચુકવનારનું નામ, રકમ અને ઉઘરાવનારનું નામ જરૂરી છે."
+          : "Plot No, Payer Name, Amount, and Collected By are required.",
       );
       return;
     }
 
     if (Number.isNaN(numericAmount) || numericAmount <= 0) {
-      showAlert(
-        "Invalid Amount",
-        "Please enter a valid amount greater than ₹0.",
+      setFormError(
+        isGujarati
+          ? "કૃપા કરીને ₹0 થી વધુની માન્ય રકમ નાખો."
+          : "Please enter a valid amount greater than ₹0.",
       );
       return;
     }
 
     if (!finalPurpose) {
-      showAlert("Missing Info", "Please enter a custom purpose.");
+      setFormError(
+        isGujarati
+          ? "કૃપા કરીને ચુકવણીનો હેતુ લખો."
+          : "Please enter a custom purpose.",
+      );
       return;
     }
 
@@ -249,7 +282,11 @@ export default function ReceiptsScreen() {
       try {
         saved = JSON.parse(rawText);
       } catch {
-        throw new Error("Server is waking up. Please try again in a moment.");
+        throw new Error(
+          isGujarati
+            ? "સર્વર શરૂ થઈ રહ્યું છે. થોડી વાર પછી ફરી પ્રયાસ કરો."
+            : "Server is waking up. Please try again in a moment.",
+        );
       }
 
       if (!res.ok) {
@@ -260,11 +297,16 @@ export default function ReceiptsScreen() {
       resetForm();
       fetchReceipts();
       showAlert(
-        "Receipt Saved",
-        `Receipt ${saved.receiptNo || ""} for Plot ${cleanPlot} has been saved.`,
+        t("receiptSavedTitle"),
+        t("receiptSavedMsg", {
+          rcp: saved.receiptNo || "",
+          plot: cleanPlot,
+        }),
+        undefined,
+        { variant: "success" },
       );
     } catch (err: any) {
-      showAlert("Could Not Save", err.message || "Please try again.");
+      setFormError(err.message || "Could not save receipt. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -275,12 +317,16 @@ export default function ReceiptsScreen() {
 
     const rcpLabel = receipt.receiptNo ? ` (${receipt.receiptNo})` : "";
     showAlert(
-      "Delete Receipt?",
-      `Are you sure you want to delete Receipt${rcpLabel} for Plot ${receipt.plotNo} (₹${receipt.amount.toLocaleString("en-IN")})? This cannot be undone.`,
+      t("deleteReceiptTitle"),
+      t("deleteReceiptMsg", {
+        rcp: rcpLabel,
+        plot: receipt.plotNo,
+        amount: receipt.amount.toLocaleString("en-IN"),
+      }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             setDeletingReceiptId(receipt._id);
@@ -298,7 +344,9 @@ export default function ReceiptsScreen() {
                 data = JSON.parse(rawText);
               } catch {
                 throw new Error(
-                  "Server is waking up. Please try again in a moment.",
+                  isGujarati
+                    ? "સર્વર શરૂ થઈ રહ્યું છે. થોડી વાર પછી ફરી પ્રયાસ કરો."
+                    : "Server is waking up. Please try again in a moment.",
                 );
               }
 
@@ -308,13 +356,19 @@ export default function ReceiptsScreen() {
 
               setReceipts((prev) => prev.filter((r) => r._id !== receipt._id));
             } catch (err: any) {
-              showAlert("Could Not Delete", err.message || "Please try again.");
+              showAlert(
+                t("requestFailedTitle"),
+                err.message || "Please try again.",
+                undefined,
+                { variant: "danger" },
+              );
             } finally {
               setDeletingReceiptId(null);
             }
           },
         },
       ],
+      { variant: "danger" },
     );
   };
 
@@ -323,11 +377,15 @@ export default function ReceiptsScreen() {
     try {
       await downloadReceiptPdf(receipt);
     } catch (err: any) {
-      showAlert("Download Failed", err.message || "Could not save PDF.");
+      showAlert(
+        t("downloadFailedTitle"),
+        err.message || "Could not save PDF.",
+        undefined,
+        { variant: "danger" },
+      );
     } finally {
       setBusyReceiptId(null);
     }
-    showAlert;
   };
 
   const handleShare = async (receipt: Receipt) => {
@@ -335,7 +393,12 @@ export default function ReceiptsScreen() {
     try {
       await generateAndShareReceipt(receipt);
     } catch (err: any) {
-      showAlert("Share Failed", err.message || "Could not share PDF.");
+      showAlert(
+        t("shareFailedTitle"),
+        err.message || "Could not share PDF.",
+        undefined,
+        { variant: "danger" },
+      );
     } finally {
       setBusyReceiptId(null);
     }
@@ -378,11 +441,13 @@ export default function ReceiptsScreen() {
     [filteredReceipts],
   );
 
+  const dateLocale = isGujarati ? "gu-IN" : "en-IN";
+
   if (loading && receipts.length === 0 && canAccess) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.loadingText}>Loading maintenance receipts...</Text>
+        <Text style={styles.loadingText}>{t("loadingReceipts")}</Text>
       </SafeAreaView>
     );
   }
@@ -401,14 +466,14 @@ export default function ReceiptsScreen() {
             adjustsFontSizeToFit
             minimumFontScale={0.82}
           >
-            Maintenance Receipts
+            {t("receiptsTitle")}
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
             {isAdmin
-              ? "Krishna Parivaar • Payment Ledger"
+              ? t("receiptsAdminSubtitle")
               : residentPlotNo
-                ? `Plot ${residentPlotNo} • Your Payment Receipts`
-                : "Krishna Parivaar • Payment Ledger"}
+                ? t("receiptsPlotSubtitle", { plot: residentPlotNo })
+                : t("receiptsAdminSubtitle")}
           </Text>
         </View>
 
@@ -421,7 +486,7 @@ export default function ReceiptsScreen() {
             <View style={styles.newReceiptIconCircle}>
               <Ionicons name="add" size={15} color={colors.primary} />
             </View>
-            <Text style={styles.newReceiptBtnText}>New Receipt</Text>
+            <Text style={styles.newReceiptBtnText}>{t("newReceiptBtn")}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -432,11 +497,8 @@ export default function ReceiptsScreen() {
           <View style={styles.lockCircle}>
             <Ionicons name="receipt-outline" size={30} color={colors.primary} />
           </View>
-          <Text style={styles.signInTitle}>View Your Plot Receipts</Text>
-          <Text style={styles.helperText}>
-            Sign in with your Krishna Parivaar Plot No to view and download your
-            official maintenance receipts.
-          </Text>
+          <Text style={styles.signInTitle}>{t("viewPlotReceiptsTitle")}</Text>
+          <Text style={styles.helperText}>{t("viewPlotReceiptsSub")}</Text>
           <TouchableOpacity
             style={[
               sharedStyles.primaryBtn,
@@ -446,7 +508,7 @@ export default function ReceiptsScreen() {
             activeOpacity={0.85}
           >
             <Text style={sharedStyles.primaryBtnText}>
-              Sign In with Plot No
+              {t("signInWithPlotBtn")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -466,8 +528,8 @@ export default function ReceiptsScreen() {
                 <View>
                   <Text style={styles.summaryLabel}>
                     {filter === "MY_PLOT" && residentPlotNo
-                      ? `Plot ${residentPlotNo} Paid`
-                      : "Total Recorded"}
+                      ? t("plotPaidLabel", { plot: residentPlotNo })
+                      : t("totalRecordedLabel")}
                   </Text>
                   <Text style={styles.summaryValue}>
                     ₹{totalCollected.toLocaleString("en-IN")}
@@ -476,7 +538,9 @@ export default function ReceiptsScreen() {
               </View>
 
               <View style={styles.summaryRight}>
-                <Text style={styles.summaryCountLabel}>Receipts</Text>
+                <Text style={styles.summaryCountLabel}>
+                  {t("receiptsCountLabel")}
+                </Text>
                 <Text style={styles.summaryCountValue}>
                   {filteredReceipts.length}
                 </Text>
@@ -496,8 +560,8 @@ export default function ReceiptsScreen() {
               style={styles.searchInput}
               placeholder={
                 isAdmin
-                  ? "Search plot, payer, collector, or receipt no..."
-                  : "Search receipt no, purpose, or payment mode..."
+                  ? t("searchReceiptsAdminPlaceholder")
+                  : t("searchReceiptsUserPlaceholder")
               }
               placeholderTextColor={colors.muted}
               value={search}
@@ -525,10 +589,10 @@ export default function ReceiptsScreen() {
               >
                 {(
                   [
-                    { key: "ALL", label: "All Receipts" },
+                    { key: "ALL", label: t("allReceiptsFilter") },
                     {
                       key: "MY_PLOT",
-                      label: `My Plot (${residentPlotNo})`,
+                      label: t("myPlotFilter", { plot: residentPlotNo }),
                     },
                   ] as const
                 ).map((tab) => {
@@ -581,13 +645,13 @@ export default function ReceiptsScreen() {
                     color={colors.primary}
                   />
                 </View>
-                <Text style={styles.emptyTitle}>No receipts found</Text>
+                <Text style={styles.emptyTitle}>{t("noReceiptsFound")}</Text>
                 <Text style={styles.emptySub}>
                   {search.trim() || (isAdmin && filter !== "ALL")
-                    ? "Try clearing your search or switching filter tabs above."
+                    ? t("noReceiptsFilterSub")
                     : isAdmin
-                      ? "No maintenance receipts have been issued yet."
-                      : `No receipts found for Plot ${residentPlotNo} yet.`}
+                      ? t("noReceiptsAdminSub")
+                      : t("noReceiptsPlotSub", { plot: residentPlotNo || "" })}
                 </Text>
               </View>
             }
@@ -596,7 +660,7 @@ export default function ReceiptsScreen() {
               const isDeleting = deletingReceiptId === item._id;
               const isRowDisabled = isBusy || isDeleting;
               const formattedDate = item.createdAt
-                ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                ? new Date(item.createdAt).toLocaleDateString(dateLocale, {
                     day: "2-digit",
                     month: "short",
                     year: "numeric",
@@ -610,7 +674,7 @@ export default function ReceiptsScreen() {
                     <View style={styles.rcpBadgeGroup}>
                       <View style={styles.plotPill}>
                         <Text style={styles.plotPillText}>
-                          Plot {item.plotNo}
+                          {t("plotBadgeLabel", { plot: item.plotNo })}
                         </Text>
                       </View>
                       <Text style={styles.rcpNo}>{item.receiptNo}</Text>
@@ -632,7 +696,9 @@ export default function ReceiptsScreen() {
                       size={13.5}
                       color={colors.textSecondary}
                     />
-                    <Text style={styles.purposeText}>{item.purpose}</Text>
+                    <Text style={styles.purposeText}>
+                      {getPurposeDisplay(item.purpose)}
+                    </Text>
                   </View>
 
                   {/* Payment Meta Strip */}
@@ -649,7 +715,9 @@ export default function ReceiptsScreen() {
                         size={13}
                         color={colors.muted}
                       />
-                      <Text style={styles.metaText}>{item.paymentMode}</Text>
+                      <Text style={styles.metaText}>
+                        {getModeDisplay(item.paymentMode)}
+                      </Text>
                     </View>
 
                     {formattedDate && (
@@ -671,7 +739,7 @@ export default function ReceiptsScreen() {
                           color={colors.primary}
                         />
                         <Text style={styles.collectorText}>
-                          Collected by {item.generatedBy}
+                          {t("collectedByLabel", { name: item.generatedBy })}
                         </Text>
                       </View>
                     ) : null}
@@ -679,7 +747,7 @@ export default function ReceiptsScreen() {
                     {item.transactionRef ? (
                       <View style={styles.refChip}>
                         <Text numberOfLines={1} style={styles.refChipText}>
-                          Ref: {item.transactionRef}
+                          {t("refLabel", { ref: item.transactionRef })}
                         </Text>
                       </View>
                     ) : null}
@@ -702,7 +770,9 @@ export default function ReceiptsScreen() {
                             size={16}
                             color="#ffffff"
                           />
-                          <Text style={styles.downloadText}>Download PDF</Text>
+                          <Text style={styles.downloadText}>
+                            {t("downloadPdfBtn")}
+                          </Text>
                         </>
                       )}
                     </TouchableOpacity>
@@ -718,7 +788,7 @@ export default function ReceiptsScreen() {
                         size={16}
                         color={colors.primary}
                       />
-                      <Text style={styles.shareText}>Share</Text>
+                      <Text style={styles.shareText}>{t("shareBtn")}</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -743,7 +813,7 @@ export default function ReceiptsScreen() {
                               color={colors.danger}
                             />
                             <Text style={styles.deleteBtnText}>
-                              Delete Receipt
+                              {t("deleteReceiptBtn")}
                             </Text>
                           </>
                         )}
@@ -776,8 +846,12 @@ export default function ReceiptsScreen() {
                   <Ionicons name="receipt" size={18} color={colors.success} />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>Issue Digital Receipt</Text>
-                  <Text style={styles.modalSubtitle}>Krishna Parivaar</Text>
+                  <Text style={styles.modalTitle}>
+                    {t("issueReceiptTitle")}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>
+                    {t("profileSubtitle")}
+                  </Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -794,9 +868,11 @@ export default function ReceiptsScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.sectionHeading}>RESIDENT DETAILS</Text>
+              <Text style={styles.sectionHeading}>
+                {t("residentDetailsSection")}
+              </Text>
 
-              <Text style={styles.label}>Plot Number *</Text>
+              <Text style={styles.label}>{t("plotNumberLabel")}</Text>
               <AppInput
                 ref={plotNoRef}
                 placeholder="e.g. A14 or B75"
@@ -808,7 +884,7 @@ export default function ReceiptsScreen() {
                 onSubmitEditing={() => payerNameRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Received From (Full Name) *</Text>
+              <Text style={styles.label}>{t("receivedFromLabel")}</Text>
               <AppInput
                 ref={payerNameRef}
                 placeholder="e.g. Rajeshbhai Patel"
@@ -824,15 +900,19 @@ export default function ReceiptsScreen() {
                 }}
               />
 
-              <Text style={styles.sectionHeading}>PAYMENT DETAILS</Text>
+              <Text style={styles.sectionHeading}>
+                {t("paymentDetailsSection")}
+              </Text>
 
-              <Text style={styles.label}>Purpose *</Text>
+              <Text style={styles.label}>{t("purposeLabel")}</Text>
               <TouchableOpacity
                 style={styles.dropdownBtn}
                 onPress={() => setPurposeModalVisible(true)}
                 activeOpacity={0.75}
               >
-                <Text style={styles.dropdownText}>{selectedPurpose}</Text>
+                <Text style={styles.dropdownText}>
+                  {getPurposeDisplay(selectedPurpose)}
+                </Text>
                 <Ionicons
                   name="chevron-down"
                   size={18}
@@ -843,7 +923,7 @@ export default function ReceiptsScreen() {
               {isCustomPurpose && (
                 <AppInput
                   ref={customPurposeRef}
-                  placeholder="Write custom purpose..."
+                  placeholder={t("customPurposePlaceholder")}
                   value={customPurpose}
                   onChangeText={setCustomPurpose}
                   returnKeyType="next"
@@ -851,7 +931,7 @@ export default function ReceiptsScreen() {
                 />
               )}
 
-              <Text style={styles.label}>Amount (₹) *</Text>
+              <Text style={styles.label}>{t("amountLabel")}</Text>
               <AppInput
                 ref={amountRef}
                 placeholder="e.g. 5000"
@@ -862,7 +942,7 @@ export default function ReceiptsScreen() {
                 onSubmitEditing={() => generatedByRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Payment Mode *</Text>
+              <Text style={styles.label}>{t("paymentModeLabel")}</Text>
               <View style={styles.modeGrid}>
                 {PAYMENT_MODES.map((m) => {
                   const selected = paymentMode === m.value;
@@ -886,17 +966,16 @@ export default function ReceiptsScreen() {
                           styles.modeCardText,
                           selected && styles.modeCardTextActive,
                         ]}
+                        numberOfLines={1}
                       >
-                        {m.value}
+                        {isGujarati ? m.gu : m.value}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              <Text style={styles.label}>
-                Collected By (Committee Member) *
-              </Text>
+              <Text style={styles.label}>{t("collectedByInputLabel")}</Text>
               <View style={styles.inputWithClearWrapper}>
                 <AppInput
                   ref={generatedByRef}
@@ -929,17 +1008,26 @@ export default function ReceiptsScreen() {
                 )}
               </View>
 
-              <Text style={styles.label}>
-                Transaction / Cheque Reference (Optional)
-              </Text>
+              <Text style={styles.label}>{t("transactionRefLabel")}</Text>
               <AppInput
                 ref={transactionRefInputRef}
-                placeholder="UPI Ref ID / Cheque No"
+                placeholder={t("transactionRefPlaceholder")}
                 value={transactionRef}
                 onChangeText={setTransactionRef}
                 returnKeyType="done"
                 onSubmitEditing={handleSaveReceipt}
               />
+
+              {Boolean(formError) && (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
+                </View>
+              )}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -949,7 +1037,7 @@ export default function ReceiptsScreen() {
                 onPress={closeCreateModal}
                 disabled={submitting}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t("cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -967,7 +1055,9 @@ export default function ReceiptsScreen() {
                       size={18}
                       color="#ffffff"
                     />
-                    <Text style={styles.submitBtnText}>Save Receipt</Text>
+                    <Text style={styles.submitBtnText}>
+                      {t("saveReceiptBtn")}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -993,7 +1083,7 @@ export default function ReceiptsScreen() {
             onStartShouldSetResponder={() => true}
           >
             <View style={styles.purposeModalHeader}>
-              <Text style={styles.modalTitle}>Select Payment Purpose</Text>
+              <Text style={styles.modalTitle}>{t("selectPurposeTitle")}</Text>
               <TouchableOpacity onPress={() => setPurposeModalVisible(false)}>
                 <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -1001,17 +1091,17 @@ export default function ReceiptsScreen() {
 
             <ScrollView style={{ maxHeight: 350 }}>
               {PURPOSE_OPTIONS.map((option) => {
-                const isSelected = selectedPurpose === option;
+                const isSelected = selectedPurpose === option.value;
                 return (
                   <TouchableOpacity
-                    key={option}
+                    key={option.value}
                     style={[
                       styles.optionItem,
                       isSelected && styles.optionItemActive,
                     ]}
                     onPress={() => {
-                      setSelectedPurpose(option);
-                      const isOther = option === "Other (Custom)...";
+                      setSelectedPurpose(option.value);
+                      const isOther = option.value === "Other (Custom)...";
                       if (!isOther) {
                         setCustomPurpose("");
                       }
@@ -1031,7 +1121,7 @@ export default function ReceiptsScreen() {
                         isSelected && styles.optionTextActive,
                       ]}
                     >
-                      {option}
+                      {isGujarati ? option.gu : option.value}
                     </Text>
                     {isSelected && (
                       <Ionicons
@@ -1548,6 +1638,7 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.primary,
     },
     modeCardText: {
+      flex: 1,
       fontSize: 13,
       fontWeight: "600",
       color: colors.textSecondary,
@@ -1567,6 +1658,22 @@ const createStyles = (colors: ThemeColors) =>
       position: "absolute",
       right: 12,
       top: 13,
+    },
+    formErrorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.dangerLight,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 4,
+    },
+    formErrorText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
     },
     modalFooter: {
       flexDirection: "row",

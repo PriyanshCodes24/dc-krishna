@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   FlatList,
   StyleSheet,
-  Alert,
   ScrollView,
   Platform,
   Modal,
@@ -27,6 +26,7 @@ import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
 import { AppInput, AppInputRef } from "../components/AppInput";
 import { useAlert } from "../context/AlertContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const API_URL = `${API_BASE_URL}/events`;
 
@@ -45,6 +45,7 @@ type EventFilter = "ALL" | "UPCOMING" | "Meeting" | "Event";
 export default function EventsScreen() {
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
+  const { t, isGujarati } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [events, setEvents] = useState<SocietyEvent[]>([]);
@@ -53,6 +54,7 @@ export default function EventsScreen() {
   const [filter, setFilter] = useState<EventFilter>("ALL");
   const [modalVisible, setModalVisible] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [formError, setFormError] = useState("");
   const [rsvpingId, setRsvpingId] = useState<string | null>(null);
 
   // Admin form states
@@ -90,8 +92,14 @@ export default function EventsScreen() {
     setTitle("");
     setType("Meeting");
     setDescription("");
-    setVenue("Society Common Plot");
+    setVenue(t("defaultVenueValue"));
     setEventDate(new Date());
+    setFormError("");
+  };
+
+  const openCreateModal = () => {
+    resetForm();
+    setModalVisible(true);
   };
 
   const closeModal = () => {
@@ -158,8 +166,13 @@ export default function EventsScreen() {
   };
 
   const handleCreateEvent = async () => {
+    setFormError("");
     if (!title.trim() || !description.trim()) {
-      showAlert("Missing Info", "Title and Agenda / Description are required.");
+      setFormError(
+        isGujarati
+          ? "શીર્ષક અને એજન્ડા / વિગત જરૂરી છે."
+          : "Title and Agenda / Description are required.",
+      );
       return;
     }
 
@@ -175,7 +188,7 @@ export default function EventsScreen() {
           title: title.trim(),
           type,
           description: description.trim(),
-          venue: venue.trim() || "Society Common Plot",
+          venue: venue.trim() || t("defaultVenueValue"),
           eventDate: eventDate.toISOString(),
         }),
       });
@@ -185,22 +198,31 @@ export default function EventsScreen() {
       try {
         data = JSON.parse(rawText);
       } catch {
-        throw new Error("Server is waking up. Please try again in a moment.");
+        throw new Error(
+          isGujarati
+            ? "સર્વર શરૂ થઈ રહ્યું છે. થોડી વાર પછી ફરી પ્રયાસ કરો."
+            : "Server is waking up. Please try again in a moment.",
+        );
       }
 
       if (!res.ok) {
         throw new Error(data.error || data.message || "Failed to create event");
       }
 
+      const publishedTypeLabel =
+        type === "Event" ? t("eventTypeEvent") : t("eventTypeMeeting");
+
       setModalVisible(false);
       resetForm();
       fetchEvents();
       showAlert(
-        "Published",
-        `${type} invite has been shared with residents.`,
+        t("invitePublishedTitle"),
+        t("invitePublishedMsg", { type: publishedTypeLabel }),
+        undefined,
+        { variant: "success" },
       );
     } catch (err: any) {
-      showAlert("Could Not Publish", err.message || "Please try again.");
+      setFormError(err.message || "Could not publish. Please try again.");
     } finally {
       setPublishing(false);
     }
@@ -209,12 +231,13 @@ export default function EventsScreen() {
   const handleRsvp = async (eventId: string) => {
     if (!isResidentLoggedIn || !residentToken) {
       showAlert(
-        "Sign In Required",
-        "Please sign in with your Plot No first to mark attending.",
+        t("signInRequiredTitle"),
+        t("signInRequiredRsvpMsg"),
         [
-          { text: "Cancel", style: "cancel" },
-          { text: "Sign In", onPress: openLoginModal },
+          { text: t("cancel"), style: "cancel" },
+          { text: t("signInBtn"), onPress: openLoginModal },
         ],
+        { variant: "confirm" },
       );
       return;
     }
@@ -233,12 +256,24 @@ export default function EventsScreen() {
       try {
         data = JSON.parse(rawText);
       } catch {
-        showAlert("Please Wait", "Server is waking up. Try again shortly.");
+        showAlert(
+          t("requestFailedTitle"),
+          isGujarati
+            ? "સર્વર શરૂ થઈ રહ્યું છે. થોડી વાર પછી ફરી પ્રયાસ કરો."
+            : "Server is waking up. Try again shortly.",
+          undefined,
+          { variant: "warning" },
+        );
         return;
       }
 
       if (!res.ok) {
-        showAlert("Could Not Update", data.error || "Please try again.");
+        showAlert(
+          t("requestFailedTitle"),
+          data.error || "Please try again.",
+          undefined,
+          { variant: "danger" },
+        );
         return;
       }
       fetchEvents(true);
@@ -259,11 +294,13 @@ export default function EventsScreen() {
     });
   }, [events, filter]);
 
+  const dateLocale = isGujarati ? "gu-IN" : "en-IN";
+
   if (loading && events.length === 0) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.loadingText}>Loading meetings & invites...</Text>
+        <Text style={styles.loadingText}>{t("loadingEvents")}</Text>
       </SafeAreaView>
     );
   }
@@ -278,27 +315,27 @@ export default function EventsScreen() {
         <View style={styles.titleGroup}>
           <View style={styles.titleInline}>
             <Text style={styles.header} numberOfLines={1}>
-              Meetings & Invites
+              {t("eventsTitle")}
             </Text>
             <View style={styles.countBadge}>
               <Text style={styles.countBadgeText}>{filteredEvents.length}</Text>
             </View>
           </View>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Parivaar • Notices & Gatherings
+            {t("eventsSubtitle")}
           </Text>
         </View>
 
         {isAdmin && (
           <TouchableOpacity
             style={styles.createBtn}
-            onPress={() => setModalVisible(true)}
+            onPress={openCreateModal}
             activeOpacity={0.85}
           >
             <View style={styles.createIconCircle}>
               <Ionicons name="add" size={15} color={colors.primary} />
             </View>
-            <Text style={styles.createBtnText}>New Invite</Text>
+            <Text style={styles.createBtnText}>{t("newInviteBtn")}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -312,10 +349,10 @@ export default function EventsScreen() {
         >
           {(
             [
-              { key: "ALL", label: "All" },
-              { key: "UPCOMING", label: "Upcoming" },
-              { key: "Meeting", label: "Meetings" },
-              { key: "Event", label: "Events" },
+              { key: "ALL", label: t("filterAll") },
+              { key: "UPCOMING", label: t("filterUpcoming") },
+              { key: "Meeting", label: t("filterMeetings") },
+              { key: "Event", label: t("filterEvents") },
             ] as const
           ).map((tab) => {
             const active = filter === tab.key;
@@ -363,11 +400,11 @@ export default function EventsScreen() {
                 color={colors.primary}
               />
             </View>
-            <Text style={styles.emptyTitle}>No invites found</Text>
+            <Text style={styles.emptyTitle}>{t("noInvitesFound")}</Text>
             <Text style={styles.emptySub}>
               {filter === "ALL"
-                ? "No meetings or society events posted yet."
-                : "Try switching the filter tab above to see all invites."}
+                ? t("noInvitesAllSub")
+                : t("noInvitesFilterSub")}
             </Text>
           </View>
         }
@@ -379,14 +416,19 @@ export default function EventsScreen() {
             Boolean(residentPlotNo) &&
             item.attendingPlots.includes(residentPlotNo!);
 
-          const dayStr = dt.toLocaleDateString("en-IN", { day: "2-digit" });
+          const dayStr = dt.toLocaleDateString(dateLocale, { day: "2-digit" });
           const monthStr = dt
-            .toLocaleDateString("en-IN", { month: "short" })
+            .toLocaleDateString(dateLocale, { month: "short" })
             .toUpperCase();
-          const timeStr = dt.toLocaleTimeString("en-IN", {
+          const timeStr = dt.toLocaleTimeString(dateLocale, {
             hour: "2-digit",
             minute: "2-digit",
           });
+
+          const plotUnit =
+            item.attendingPlots.length === 1
+              ? t("plotSingular")
+              : t("plotPlural");
 
           return (
             <View style={[sharedStyles.card, isPast && styles.pastCard]}>
@@ -441,7 +483,7 @@ export default function EventsScreen() {
                             : styles.meetingAccentText,
                         ]}
                       >
-                        {item.type}
+                        {isEvent ? t("eventTypeEvent") : t("eventTypeMeeting")}
                       </Text>
                     </View>
 
@@ -449,7 +491,9 @@ export default function EventsScreen() {
 
                     {isPast && (
                       <View style={styles.pastBadge}>
-                        <Text style={styles.pastBadgeText}>Completed</Text>
+                        <Text style={styles.pastBadgeText}>
+                          {t("completedBadge")}
+                        </Text>
                       </View>
                     )}
                   </View>
@@ -479,8 +523,10 @@ export default function EventsScreen() {
                     color={colors.success}
                   />
                   <Text style={styles.attendingLabel}>
-                    Attending ({item.attendingPlots.length}{" "}
-                    {item.attendingPlots.length === 1 ? "Plot" : "Plots"})
+                    {t("attendingCountLabel", {
+                      count: item.attendingPlots.length,
+                      unit: plotUnit,
+                    })}
                   </Text>
                 </View>
 
@@ -507,7 +553,7 @@ export default function EventsScreen() {
                   </View>
                 ) : (
                   <Text style={styles.noneYetText}>
-                    No plots marked attending yet
+                    {t("noPlotsAttendingYet")}
                   </Text>
                 )}
               </View>
@@ -543,8 +589,10 @@ export default function EventsScreen() {
                         ]}
                       >
                         {isAttending
-                          ? `Attending (${residentPlotNo})`
-                          : "Mark Attending"}
+                          ? t("attendingPlotBtn", {
+                              plot: residentPlotNo || "",
+                            })
+                          : t("markAttendingBtn")}
                       </Text>
                     </>
                   )}
@@ -566,7 +614,7 @@ export default function EventsScreen() {
                     size={16}
                     color={colors.warning}
                   />
-                  <Text style={styles.remindText}>Remind Me</Text>
+                  <Text style={styles.remindText}>{t("remindMeBtn")}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -593,9 +641,11 @@ export default function EventsScreen() {
                   <Ionicons name="calendar" size={18} color={colors.primary} />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>Publish New Invite</Text>
+                  <Text style={styles.modalTitle}>
+                    {t("publishNewInviteTitle")}
+                  </Text>
                   <Text style={styles.modalSubtitle}>
-                    Notify Krishna Parivaar
+                    {t("notifySocietySubtitle")}
                   </Text>
                 </View>
               </View>
@@ -613,18 +663,20 @@ export default function EventsScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.sectionHeading}>INVITE TYPE</Text>
+              <Text style={styles.sectionHeading}>
+                {t("inviteTypeSection")}
+              </Text>
               <View style={styles.typeGrid}>
                 {(
                   [
                     {
                       value: "Meeting",
-                      label: "Committee Meeting",
+                      label: t("committeeMeetingLabel"),
                       icon: "people",
                     },
                     {
                       value: "Event",
-                      label: "Society Event",
+                      label: t("societyEventLabel"),
                       icon: "sparkles",
                     },
                   ] as const
@@ -658,15 +710,17 @@ export default function EventsScreen() {
                 })}
               </View>
 
-              <Text style={styles.sectionHeading}>DETAILS & SCHEDULE</Text>
+              <Text style={styles.sectionHeading}>
+                {t("detailsScheduleSection")}
+              </Text>
 
-              <Text style={styles.label}>Title *</Text>
+              <Text style={styles.label}>{t("titleLabel")}</Text>
               <AppInput
                 ref={titleRef}
                 placeholder={
                   type === "Meeting"
-                    ? "e.g. Monthly Committee Meeting"
-                    : "e.g. Navratri Garba Night"
+                    ? t("meetingTitlePlaceholder")
+                    : t("eventTitlePlaceholder")
                 }
                 value={title}
                 onChangeText={setTitle}
@@ -674,13 +728,13 @@ export default function EventsScreen() {
                 onSubmitEditing={() => descriptionRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Agenda / Description *</Text>
+              <Text style={styles.label}>{t("agendaDescLabel")}</Text>
               <AppInput
                 ref={descriptionRef}
                 placeholder={
                   type === "Meeting"
-                    ? "e.g. Discuss water tank cleaning & security"
-                    : "e.g. Celebration & dinner for all Krishna wing residents"
+                    ? t("meetingDescPlaceholder")
+                    : t("eventDescPlaceholder")
                 }
                 value={description}
                 onChangeText={setDescription}
@@ -688,12 +742,12 @@ export default function EventsScreen() {
                 style={{ minHeight: 76, textAlignVertical: "top" }}
               />
 
-              <Text style={styles.label}>Venue *</Text>
+              <Text style={styles.label}>{t("venueLabel")}</Text>
               <View style={styles.venueInputWrapper}>
                 <TextInput
                   ref={venueRef}
                   style={styles.venueInput}
-                  placeholder="e.g. Society Common Plot"
+                  placeholder={t("venuePlaceholder")}
                   placeholderTextColor={colors.muted}
                   value={venue}
                   onChangeText={setVenue}
@@ -715,7 +769,7 @@ export default function EventsScreen() {
                 )}
               </View>
 
-              <Text style={styles.label}>Date & Time *</Text>
+              <Text style={styles.label}>{t("dateTimeLabel")}</Text>
               <View style={styles.pickerRow}>
                 <TouchableOpacity
                   style={styles.pickerBtn}
@@ -727,7 +781,7 @@ export default function EventsScreen() {
                     color={colors.primary}
                   />
                   <Text style={styles.pickerText}>
-                    {eventDate.toLocaleDateString("en-IN", {
+                    {eventDate.toLocaleDateString(dateLocale, {
                       day: "2-digit",
                       month: "short",
                       year: "numeric",
@@ -745,7 +799,7 @@ export default function EventsScreen() {
                     color={colors.primary}
                   />
                   <Text style={styles.pickerText}>
-                    {eventDate.toLocaleTimeString("en-IN", {
+                    {eventDate.toLocaleTimeString(dateLocale, {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
@@ -771,6 +825,17 @@ export default function EventsScreen() {
                   onChange={onChangeTime}
                 />
               )}
+
+              {Boolean(formError) && (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
+                </View>
+              )}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -780,7 +845,7 @@ export default function EventsScreen() {
                 onPress={closeModal}
                 disabled={publishing}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t("cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -798,7 +863,9 @@ export default function EventsScreen() {
                       size={16}
                       color="#ffffff"
                     />
-                    <Text style={styles.publishBtnText}>Publish Invite</Text>
+                    <Text style={styles.publishBtnText}>
+                      {t("publishInviteBtn")}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1208,7 +1275,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     modalBody: {
       padding: 18,
-      paddingBottom: 8,
+      paddingBottom: 12,
     },
     sectionHeading: {
       fontSize: 11,
@@ -1296,6 +1363,22 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13.5,
       fontWeight: "600",
       color: colors.text,
+    },
+    formErrorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.dangerLight,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 4,
+    },
+    formErrorText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
     },
     modalFooter: {
       flexDirection: "row",

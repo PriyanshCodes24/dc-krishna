@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Modal,
   Linking,
-  Alert,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -27,18 +26,19 @@ import {
   formatContactPhoneInput,
 } from "../utils/formatPhone";
 import { useAlert } from "../context/AlertContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const API_URL = `${API_BASE_URL}/useful-numbers`;
 
 const ROLE_OPTIONS = [
-  "Plumber",
-  "Electrician",
-  "Mistri",
-  "Carpenter",
-  "Painter",
-  "Cable / Internet",
-  "Water Tenker",
-  "Other (Custom)...",
+  { value: "Plumber", gu: "પ્લમ્બર (Plumber)" },
+  { value: "Electrician", gu: "ઇલેક્ટ્રિશિયન (Electrician)" },
+  { value: "Mistri", gu: "મિસ્ત્રી (Mistri)" },
+  { value: "Carpenter", gu: "સુથાર (Carpenter)" },
+  { value: "Painter", gu: "પેઇન્ટર (Painter)" },
+  { value: "Cable / Internet", gu: "કેબલ / ઇન્ટરનેટ" },
+  { value: "Water Tenker", gu: "પાણીનું ટેન્કર (Water Tanker)" },
+  { value: "Other (Custom)...", gu: "અન્ય (જાતે લખો)..." },
 ] as const;
 
 interface UsefulNumber {
@@ -52,6 +52,7 @@ export default function UsefulNumbersScreen() {
   const { isAdmin, adminPin } = useAuth();
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
+  const { t, isGujarati } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [contacts, setContacts] = useState<UsefulNumber[]>([]);
@@ -64,6 +65,7 @@ export default function UsefulNumbersScreen() {
   const [roleModalVisible, setRoleModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
 
   const [selectedRole, setSelectedRole] = useState<string>("Plumber");
   const [customRole, setCustomRole] = useState("");
@@ -76,6 +78,17 @@ export default function UsefulNumbersScreen() {
 
   const isCustomRole = selectedRole === "Other (Custom)...";
   const finalRole = isCustomRole ? customRole.trim() : selectedRole;
+
+  const getRoleDisplay = useCallback(
+    (roleValue: string) => {
+      const found = ROLE_OPTIONS.find(
+        (opt) => opt.value.toLowerCase() === roleValue.toLowerCase(),
+      );
+      if (!found) return roleValue;
+      return isGujarati ? found.gu : found.value;
+    },
+    [isGujarati],
+  );
 
   useEffect(() => {
     if (!modalVisible) return;
@@ -91,6 +104,7 @@ export default function UsefulNumbersScreen() {
     setCustomRole("");
     setName("");
     setPhone("");
+    setFormError("");
   };
 
   const closeModal = () => {
@@ -105,15 +119,16 @@ export default function UsefulNumbersScreen() {
   };
 
   const openEditModal = (item: UsefulNumber) => {
+    setFormError("");
     setEditingId(item._id);
     const existingRole = item.role || "Plumber";
     const matchedPreset = ROLE_OPTIONS.find(
       (opt) =>
-        opt !== "Other (Custom)..." &&
-        opt.toLowerCase() === existingRole.toLowerCase(),
+        opt.value !== "Other (Custom)..." &&
+        opt.value.toLowerCase() === existingRole.toLowerCase(),
     );
     if (matchedPreset) {
-      setSelectedRole(matchedPreset);
+      setSelectedRole(matchedPreset.value);
       setCustomRole("");
     } else {
       setSelectedRole("Other (Custom)...");
@@ -150,14 +165,16 @@ export default function UsefulNumbersScreen() {
   }, [fetchContacts]);
 
   const handleSave = async () => {
+    setFormError("");
     const cleanRole = finalRole;
     const cleanName = name.trim();
     const cleanPhone = phone.replace(/[^\d+]/g, "");
 
     if (!cleanRole || !cleanName || !cleanPhone) {
-      showAlert(
-        "Missing Info",
-        "Service / Role, Person / Helpline Name, and Phone Number are required.",
+      setFormError(
+        isGujarati
+          ? "સેવા / કામ, વ્યક્તિ / હેલ્પલાઇનનું નામ અને ફોન નંબર જરૂરી છે."
+          : "Service / Role, Person / Helpline Name, and Phone Number are required.",
       );
       return;
     }
@@ -186,7 +203,11 @@ export default function UsefulNumbersScreen() {
       try {
         data = JSON.parse(rawText);
       } catch {
-        throw new Error("Server is waking up. Please try again in a moment.");
+        throw new Error(
+          isGujarati
+            ? "સર્વર શરૂ થઈ રહ્યું છે. થોડી વાર પછી ફરી પ્રયાસ કરો."
+            : "Server is waking up. Please try again in a moment.",
+        );
       }
 
       if (!res.ok) {
@@ -197,11 +218,13 @@ export default function UsefulNumbersScreen() {
       resetForm();
       fetchContacts();
       showAlert(
-        isEditing ? "Contact Updated" : "Contact Added",
-        `${cleanRole} (${cleanName}) has been saved.`,
+        isEditing ? t("contactUpdatedTitle") : t("contactAddedTitle"),
+        t("contactSavedMsg", { role: cleanRole, name: cleanName }),
+        undefined,
+        { variant: "success" },
       );
     } catch (err: any) {
-      showAlert("Could Not Save", err.message || "Please try again.");
+      setFormError(err.message || "Could not save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -209,12 +232,12 @@ export default function UsefulNumbersScreen() {
 
   const handleDelete = (item: UsefulNumber) => {
     showAlert(
-      "Delete Contact?",
-      `Remove ${item.role} (${item.name}) from Useful Numbers?`,
+      t("deleteContactTitle"),
+      t("deleteContactMsg", { role: item.role, name: item.name }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("delete"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -227,12 +250,21 @@ export default function UsefulNumbersScreen() {
                 throw new Error(data.error || "Failed to delete contact");
               }
               setContacts((prev) => prev.filter((c) => c._id !== item._id));
+              showAlert(
+                t("contactDeletedTitle"),
+                t("contactDeletedMsg", { role: item.role, name: item.name }),
+                undefined,
+                { variant: "success" },
+              );
             } catch (err: any) {
-              showAlert("Could Not Delete", err.message);
+              showAlert(t("requestFailedTitle"), err.message, undefined, {
+                variant: "danger",
+              });
             }
           },
         },
       ],
+      { variant: "danger" },
     );
   };
 
@@ -252,7 +284,7 @@ export default function UsefulNumbersScreen() {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.loadingText}>Loading useful numbers...</Text>
+        <Text style={styles.loadingText}>{t("loadingContacts")}</Text>
       </SafeAreaView>
     );
   }
@@ -266,10 +298,10 @@ export default function UsefulNumbersScreen() {
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
           <Text style={styles.header} numberOfLines={1}>
-            Useful Numbers
+            {t("contactsTitle")}
           </Text>
           <Text style={styles.subHeaderLabel} numberOfLines={1}>
-            Krishna Parivaar • Important Contacts
+            {t("contactsSubtitle")}
           </Text>
         </View>
 
@@ -282,7 +314,7 @@ export default function UsefulNumbersScreen() {
             <View style={styles.addIconCircle}>
               <Ionicons name="add" size={15} color={colors.primary} />
             </View>
-            <Text style={styles.addBtnText}>Add Number</Text>
+            <Text style={styles.addBtnText}>{t("addNumberBtn")}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -297,7 +329,7 @@ export default function UsefulNumbersScreen() {
         />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search plumber, electrician, police, gate..."
+          placeholder={t("searchContactsPlaceholder")}
           placeholderTextColor={colors.muted}
           value={search}
           onChangeText={setSearch}
@@ -333,11 +365,11 @@ export default function UsefulNumbersScreen() {
             <View style={styles.emptyIconCircle}>
               <Ionicons name="call-outline" size={28} color={colors.primary} />
             </View>
-            <Text style={styles.emptyTitle}>No contacts found</Text>
+            <Text style={styles.emptyTitle}>{t("noContactsFound")}</Text>
             <Text style={styles.emptySub}>
               {search.trim()
-                ? "Try clearing your search above."
-                : "No emergency or utility numbers have been added yet."}
+                ? t("noContactsSearchSub")
+                : t("noContactsEmptySub")}
             </Text>
           </View>
         }
@@ -349,7 +381,9 @@ export default function UsefulNumbersScreen() {
             <View style={sharedStyles.card}>
               <View style={styles.cardTop}>
                 <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>{item.role}</Text>
+                  <Text style={styles.roleBadgeText}>
+                    {getRoleDisplay(item.role)}
+                  </Text>
                 </View>
               </View>
 
@@ -369,7 +403,7 @@ export default function UsefulNumbersScreen() {
                   onPress={() => Linking.openURL(`tel:${item.phone}`)}
                 >
                   <Ionicons name="call" size={15} color="#ffffff" />
-                  <Text style={styles.actionText}>Call</Text>
+                  <Text style={styles.actionText}>{t("call")}</Text>
                 </TouchableOpacity>
 
                 {hasWhatsApp && (
@@ -383,7 +417,7 @@ export default function UsefulNumbersScreen() {
                     }}
                   >
                     <Ionicons name="logo-whatsapp" size={16} color="#ffffff" />
-                    <Text style={styles.actionText}>WhatsApp</Text>
+                    <Text style={styles.actionText}>{t("whatsapp")}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -400,7 +434,7 @@ export default function UsefulNumbersScreen() {
                       size={15}
                       color={colors.primary}
                     />
-                    <Text style={styles.editBtnText}>Edit</Text>
+                    <Text style={styles.editBtnText}>{t("edit")}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -413,7 +447,7 @@ export default function UsefulNumbersScreen() {
                       size={15}
                       color={colors.danger}
                     />
-                    <Text style={styles.deleteBtnText}>Delete</Text>
+                    <Text style={styles.deleteBtnText}>{t("delete")}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -441,9 +475,13 @@ export default function UsefulNumbersScreen() {
                 </View>
                 <View>
                   <Text style={styles.modalTitle}>
-                    {editingId ? "Edit Useful Number" : "Add Useful Number"}
+                    {editingId
+                      ? t("editUsefulNumberTitle")
+                      : t("addUsefulNumberTitle")}
                   </Text>
-                  <Text style={styles.modalSubtitle}>Krishna Parivaar</Text>
+                  <Text style={styles.modalSubtitle}>
+                    {t("profileSubtitle")}
+                  </Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -460,13 +498,15 @@ export default function UsefulNumbersScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.modalBody}
             >
-              <Text style={styles.label}>Service / Role *</Text>
+              <Text style={styles.label}>{t("serviceRoleLabel")}</Text>
               <TouchableOpacity
                 style={styles.dropdownBtn}
                 onPress={() => setRoleModalVisible(true)}
                 activeOpacity={0.75}
               >
-                <Text style={styles.dropdownText}>{selectedRole}</Text>
+                <Text style={styles.dropdownText}>
+                  {getRoleDisplay(selectedRole)}
+                </Text>
                 <Ionicons
                   name="chevron-down"
                   size={18}
@@ -477,7 +517,7 @@ export default function UsefulNumbersScreen() {
               {isCustomRole && (
                 <AppInput
                   ref={customRoleRef}
-                  placeholder="Write custom service / role..."
+                  placeholder={t("customServicePlaceholder")}
                   value={customRole}
                   onChangeText={setCustomRole}
                   returnKeyType="next"
@@ -485,20 +525,20 @@ export default function UsefulNumbersScreen() {
                 />
               )}
 
-              <Text style={styles.label}>Person / Helpline Name *</Text>
+              <Text style={styles.label}>{t("personHelplineLabel")}</Text>
               <AppInput
                 ref={nameRef}
-                placeholder="e.g. Maheshbhai Mistri or Kadi Police"
+                placeholder={t("personHelplinePlaceholder")}
                 value={name}
                 onChangeText={setName}
                 returnKeyType="next"
                 onSubmitEditing={() => phoneRef.current?.focus()}
               />
 
-              <Text style={styles.label}>Phone / Helpline Number *</Text>
+              <Text style={styles.label}>{t("phoneHelplineLabel")}</Text>
               <AppInput
                 ref={phoneRef}
-                placeholder="e.g. 98250 12345 or 108"
+                placeholder={t("phoneHelplinePlaceholder")}
                 keyboardType="phone-pad"
                 maxLength={14}
                 value={phone}
@@ -506,6 +546,17 @@ export default function UsefulNumbersScreen() {
                 returnKeyType="done"
                 onSubmitEditing={handleSave}
               />
+
+              {Boolean(formError) && (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
+                </View>
+              )}
             </ScrollView>
 
             <View style={styles.modalFooter}>
@@ -514,7 +565,7 @@ export default function UsefulNumbersScreen() {
                 onPress={closeModal}
                 disabled={saving}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t("cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -533,7 +584,7 @@ export default function UsefulNumbersScreen() {
                       color="#ffffff"
                     />
                     <Text style={styles.saveBtnText}>
-                      {editingId ? "Save Changes" : "Save Contact"}
+                      {editingId ? t("saveChangesBtn") : t("saveContactBtn")}
                     </Text>
                   </>
                 )}
@@ -560,7 +611,9 @@ export default function UsefulNumbersScreen() {
             onStartShouldSetResponder={() => true}
           >
             <View style={styles.roleModalHeader}>
-              <Text style={styles.modalTitle}>Select Service / Role</Text>
+              <Text style={styles.modalTitle}>
+                {t("selectServiceRoleTitle")}
+              </Text>
               <TouchableOpacity onPress={() => setRoleModalVisible(false)}>
                 <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -568,18 +621,18 @@ export default function UsefulNumbersScreen() {
 
             <ScrollView style={{ maxHeight: 350 }}>
               {ROLE_OPTIONS.map((option) => {
-                const isSelected = selectedRole === option;
+                const isSelected = selectedRole === option.value;
                 return (
                   <TouchableOpacity
-                    key={option}
+                    key={option.value}
                     style={[
                       styles.optionItem,
                       isSelected && styles.optionItemActive,
                     ]}
                     onPress={() => {
-                      setSelectedRole(option);
+                      setSelectedRole(option.value);
                       setRoleModalVisible(false);
-                      if (option !== "Other (Custom)...") {
+                      if (option.value !== "Other (Custom)...") {
                         setCustomRole("");
                         setTimeout(() => nameRef.current?.focus(), 120);
                       } else {
@@ -593,7 +646,7 @@ export default function UsefulNumbersScreen() {
                         isSelected && styles.optionTextActive,
                       ]}
                     >
-                      {option}
+                      {isGujarati ? option.gu : option.value}
                     </Text>
                     {isSelected && (
                       <Ionicons
@@ -891,7 +944,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     modalBody: {
       padding: 18,
-      paddingBottom: 8,
+      paddingBottom: 12,
     },
     label: {
       fontSize: 12.5,
@@ -915,6 +968,22 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 14,
       color: colors.text,
       fontWeight: "600",
+    },
+    formErrorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.dangerLight,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 4,
+    },
+    formErrorText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
     },
     modalFooter: {
       flexDirection: "row",
