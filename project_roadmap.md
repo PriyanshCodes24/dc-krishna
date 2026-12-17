@@ -1,10 +1,13 @@
+### Updated `ROADMAP.md`
+
+```markdown
 # DC-Krishna — Product Roadmap & Future Goals
 
 This document tracks completed milestones, committee feedback for initial launch, and future enhancements for the **DC Krishna** (**Krishna Parivaar**) society app.
 
 ---
 
-## 1. Completed V2, V2.1, V2.2 & V2.3 Milestones
+## 1. Completed V2, V2.1, V2.2, V2.3 & V2.4 Security Milestones
 
 ### A. App & Community Branding + 1-Tap Receipt Downloads (Live)
 - Rebranded app name, launcher icon, and splash screen (`#0c1b33`) to **DC Krishna**, and updated community terminology across the app and backend to **Krishna Parivaar**.
@@ -37,6 +40,12 @@ This document tracks completed milestones, committee feedback for initial launch
 ### H. Gujarati & English Bilingual Support (`LanguageContext`) (Live)
 - Added persistent **English / ગુજરાતી** language selection (`LanguageContext.tsx` + header `EN` / `ગુજરાતી` toggle pill) with localized navigation tabs, screen headers, filter pills, status badges, date formats (`en-IN` / `gu-IN`), alerts, and modal forms across the app.
 
+### I. Strict "No Login, No Entry" Security, Persistent Sessions & Reminder Fixes (Live)
+- **Backend Gatekeeper (`server.js`, `authMiddleware.js`):** Added `app.use("/api", authMiddleware)` and Socket.IO handshake token validation using custom 2-part HMAC tokens (`payload.signature`) verified via `verifyResidentToken`.
+- **Persistent Sessions (`AuthContext.tsx`, `app/_layout.tsx`):** Removed `jwtDecode` so custom HMAC tokens persist cleanly across Expo Go reloads without forcing re-login; gated root navigation on `isAuthLoading`.
+- **Full Bearer & Socket.IO Wiring:** Attached `Authorization: Bearer ${residentToken}` across all 6 screens (`index`, `events`, `receipts`, `polls`, `contacts`, `suggestions`)—including admin mutations alongside `x-admin-pin`—and passed `auth: { token: residentToken }` to Socket.IO in `polls.tsx` and `suggestions.tsx`.
+- **Event Reminders Fix (`services/reminders.ts`):** Passed `showAlert` as a parameter (fixing the Rules of Hooks crash), removed deprecated `shouldShowAlert`, and validated event dates so invalid/past events are rejected instead of falling back to `Date.now() + 10s`.
+
 ---
 
 ## 2. Remaining V2.4 Polish & UX Upgrades
@@ -67,3 +76,4 @@ This document tracks completed milestones, committee feedback for initial launch
   - Quick lookup by vehicle number plate or blood group / emergency contact for security and medical situations.
 - **Annual Financial Summary (Admin):**
   - Exportable CSV/PDF summary of total maintenance and donation collections by financial year, collector/department, and plot payment status (*Paid* vs. *Pending*).
+```
