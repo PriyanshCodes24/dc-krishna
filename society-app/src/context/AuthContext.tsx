@@ -23,6 +23,7 @@ interface AuthContextType {
   residentPlotNo: string | null;
   residentOwnerName: string;
   isResidentLoggedIn: boolean;
+  isAuthLoading: boolean;
   selectedPlot: string | null;
   setSelectedPlot: (plot: string | null) => void;
   unlockAdmin: (pin: string) => Promise<boolean>;
@@ -47,6 +48,7 @@ const AuthContext = createContext<AuthContextType>({
   residentPlotNo: null,
   residentOwnerName: "",
   isResidentLoggedIn: false,
+  isAuthLoading: true,
   selectedPlot: null,
   setSelectedPlot: () => {},
   unlockAdmin: async () => false,
@@ -64,6 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminPin, setAdminPin] = useState("");
   const [residentSession, setResidentSession] =
     useState<ResidentSession | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [selectedPlot, setSelectedPlot] = useState<string | null>(null);
   const [loginModalVisible, setLoginModalVisible] = useState(false);
 
@@ -76,12 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then((raw) => {
         if (!raw) return;
         const parsed: ResidentSession = JSON.parse(raw);
+
         if (parsed?.token && parsed?.plotNo) {
           setResidentSession(parsed);
           setSelectedPlot(parsed.plotNo);
         }
       })
-      .catch((err) => console.error("Failed to restore session:", err));
+      .catch((err) => console.error("Failed to restore session:", err))
+      .finally(() => setIsAuthLoading(false));
   }, [baseUrl]);
 
   const saveResidentSession = async (session: ResidentSession) => {
@@ -130,7 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setupCode: string,
     password: string,
   ) => {
-    const res = await fetch(`${API_BASE_URL}/auth/setup-password`, {
+    const res = await fetch(`${baseUrl}/auth/setup-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plotNo, setupCode, password }),
@@ -169,6 +174,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logoutPlot = async () => {
     setResidentSession(null);
     setSelectedPlot(null);
+    setLoginModalVisible(false);
     await AsyncStorage.removeItem(RESIDENT_STORAGE_KEY);
   };
 
@@ -181,6 +187,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         residentPlotNo: residentSession?.plotNo || null,
         residentOwnerName: residentSession?.ownerName || "",
         isResidentLoggedIn: Boolean(residentSession?.token),
+        isAuthLoading,
         selectedPlot,
         setSelectedPlot,
         unlockAdmin,

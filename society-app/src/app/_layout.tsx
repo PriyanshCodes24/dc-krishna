@@ -11,6 +11,7 @@ import {
   AppState,
   Pressable,
   LogBox,
+  ActivityIndicator,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
@@ -123,7 +124,9 @@ function AppTabs() {
     unlockAdmin,
     lockAdmin,
     isResidentLoggedIn,
+    isAuthLoading,
     residentPlotNo,
+    openLoginModal,
   } = useAuth();
   const { isDark, colors } = useTheme();
   const { showAlert } = useAlert();
@@ -233,6 +236,81 @@ function AppTabs() {
       showAlert("Access Denied", "Incorrect Committee PIN.");
     }
   };
+  useEffect(() => {
+    if (!isAuthLoading && !isResidentLoggedIn) {
+      openLoginModal();
+    }
+  }, [isAuthLoading, isResidentLoggedIn, openLoginModal]);
+
+  if (isAuthLoading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <StatusBar style={isDark ? "light" : "dark"} animated />
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
+
+  if (!isResidentLoggedIn) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          justifyContent: "center",
+          alignItems: "center",
+          padding: 24,
+        }}
+      >
+        <StatusBar style={isDark ? "light" : "dark"} animated />
+        <Ionicons name="shield-checkmark" size={48} color={colors.accent} />
+        <Text
+          style={{
+            color: colors.text,
+            fontSize: 22,
+            fontWeight: "800",
+            marginTop: 12,
+          }}
+        >
+          DC Krishna
+        </Text>
+        <Text
+          style={{
+            color: colors.textSecondary,
+            fontSize: 14,
+            textAlign: "center",
+            marginTop: 6,
+            marginBottom: 24,
+          }}
+        >
+          Please sign in with your plot number to access society updates,
+          receipts, and polls.
+        </Text>
+        <TouchableOpacity
+          style={{
+            backgroundColor: colors.primary,
+            paddingHorizontal: 28,
+            paddingVertical: 12,
+            borderRadius: radius.md,
+          }}
+          onPress={openLoginModal}
+        >
+          <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 15 }}>
+            Sign In
+          </Text>
+        </TouchableOpacity>
+
+        <PlotLoginModal />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>

@@ -1,10 +1,9 @@
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
     shouldShowBanner: true,
@@ -12,15 +11,21 @@ Notifications.setNotificationHandler({
   }),
 });
 
+type ShowAlertFn = (title: string, message: string) => void;
+
 export const scheduleEventReminder = async (
   title: string,
   venue: string,
-  eventDateStr: string
+  eventDateStr: string,
+  showAlert: ShowAlertFn
 ) => {
   try {
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== 'granted') {
-      showAlert('Permission Needed', 'Enable notifications in phone settings to set reminders.');
+      showAlert(
+        'Permission Needed',
+        'Enable notifications in phone settings to set reminders.'
+      );
       return;
     }
 
@@ -38,11 +43,25 @@ export const scheduleEventReminder = async (
     }
 
     const eventDate = new Date(eventDateStr);
-    const oneHourBefore = new Date(eventDate.getTime() - 60 * 60 * 1000);
-    const triggerDate =
-      oneHourBefore.getTime() > Date.now()
-        ? oneHourBefore
-        : new Date(Date.now() + 10 * 1000);
+console.log('Reminder debug:', { eventDateStr, parsed: eventDate.toString() });
+
+if (isNaN(eventDate.getTime())) {
+  showAlert('Invalid Date', 'Could not read the event date.');
+  return;
+}
+
+const now = Date.now();
+if (eventDate.getTime() <= now) {
+  showAlert('Event Passed', 'This event is already in the past.');
+  return;
+}
+
+const oneHourBefore = new Date(eventDate.getTime() - 60 * 60 * 1000);
+const triggerDate =
+  oneHourBefore.getTime() > now
+    ? oneHourBefore
+    : eventDate; // if less than 1 hour away, notify at start time instead of right now
+
 
     await Notifications.scheduleNotificationAsync({
       content: {
@@ -55,7 +74,9 @@ export const scheduleEventReminder = async (
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: triggerDate,
-        ...(Platform.OS === 'android' && !isExpoGo ? { channelId: 'society-events' } : {}),
+        ...(Platform.OS === 'android' && !isExpoGo
+          ? { channelId: 'society-events' }
+          : {}),
       },
     });
 

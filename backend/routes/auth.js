@@ -31,7 +31,7 @@ function signResidentToken(plot) {
   const payload = Buffer.from(
     JSON.stringify({
       plotNo: plot.plotNo,
-      exp: Date.now() + 90 * 24 * 3600 * 1000,
+      // exp: Date.now() + 90 * 24 * 3600 * 1000,
     }),
   ).toString("base64url");
   const sig = crypto

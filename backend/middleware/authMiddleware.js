@@ -28,9 +28,10 @@ function verifyResidentToken(token) {
     const decoded = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),
     );
-    if (!decoded.plotNo || !decoded.exp || decoded.exp <= Date.now()) {
+    if (!decoded.plotNo || (decoded.exp && decoded.exp <= Date.now())) {
       return null;
     }
+
     return decoded; // { plotNo, exp }
   } catch {
     return null;

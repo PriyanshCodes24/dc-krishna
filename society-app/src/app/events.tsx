@@ -108,31 +108,43 @@ export default function EventsScreen() {
     resetForm();
   };
 
-  const fetchEvents = useCallback(async (isPullRefresh = false) => {
-    if (isPullRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const fetchEvents = useCallback(
+    async (isPullRefresh = false) => {
+      if (!residentToken) {
+        setLoading(false);
+        return;
+      }
 
-    try {
-      const res = await fetch(`${API_URL}?t=${Date.now()}`);
-      const rawText = await res.text();
-      if (!res.ok) return;
+      if (isPullRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-      const data: SocietyEvent[] = JSON.parse(rawText);
-      const sorted = [...data].sort(
-        (a, b) =>
-          new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime(),
-      );
-      setEvents(sorted);
-    } catch (err) {
-      console.error("Error fetching events:", err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      try {
+        const res = await fetch(`${API_URL}?t=${Date.now()}`, {
+          headers: {
+            Authorization: `Bearer ${residentToken}`,
+          },
+        });
+        const rawText = await res.text();
+        if (!res.ok) return;
+
+        const data: SocietyEvent[] = JSON.parse(rawText);
+        const sorted = [...data].sort(
+          (a, b) =>
+            new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime(),
+        );
+        setEvents(sorted);
+      } catch (err) {
+        console.error("Error fetching events:", err);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [residentToken],
+  );
 
   useEffect(() => {
     fetchEvents();
@@ -182,6 +194,7 @@ export default function EventsScreen() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
@@ -606,6 +619,7 @@ export default function EventsScreen() {
                       item.title,
                       item.venue,
                       item.eventDate,
+                      showAlert,
                     )
                   }
                 >

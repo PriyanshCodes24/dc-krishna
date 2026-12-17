@@ -69,7 +69,7 @@ export default function PlotDirectoryScreen() {
   const [savingPlot, setSavingPlot] = useState(false);
   const [formError, setFormError] = useState("");
   const [issuingPlotId, setIssuingPlotId] = useState<string | null>(null);
-  const { isAdmin, adminPin } = useAuth();
+  const { isAdmin, adminPin, residentToken } = useAuth();
 
   // Form states
   const [plotNo, setPlotNo] = useState("");
@@ -219,6 +219,11 @@ export default function PlotDirectoryScreen() {
 
   const fetchPlots = useCallback(
     async (isPullRefresh = false) => {
+      if (!residentToken) {
+        setLoading(false);
+        return;
+      }
+
       if (isPullRefresh) {
         setRefreshing(true);
       } else {
@@ -229,7 +234,9 @@ export default function PlotDirectoryScreen() {
       const slowTimer = setTimeout(() => setWakingUp(true), 3000);
 
       try {
-        const headers: Record<string, string> = {};
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${residentToken}`,
+        };
         if (isAdmin && adminPin) {
           headers["x-admin-pin"] = adminPin;
         }
@@ -263,7 +270,7 @@ export default function PlotDirectoryScreen() {
         setWakingUp(false);
       }
     },
-    [isAdmin, adminPin],
+    [isAdmin, adminPin, residentToken],
   );
 
   useEffect(() => {
@@ -317,6 +324,7 @@ export default function PlotDirectoryScreen() {
         method,
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
@@ -401,6 +409,7 @@ export default function PlotDirectoryScreen() {
                 method: "POST",
                 headers: {
                   "Content-Type": "application/json",
+                  Authorization: `Bearer ${residentToken}`,
                   "x-admin-pin": adminPin,
                 },
                 body: JSON.stringify({ plotNo: plot.plotNo }),
@@ -452,6 +461,7 @@ export default function PlotDirectoryScreen() {
                 method: "DELETE",
                 headers: {
                   "x-admin-pin": adminPin,
+                  Authorization: `Bearer ${residentToken}`,
                 },
               });
               const rawText = await res.text();
@@ -520,9 +530,7 @@ export default function PlotDirectoryScreen() {
         <Text style={styles.loadingTitle}>
           {wakingUp ? t("wakingUpServer") : t("loadingPlots")}
         </Text>
-        {wakingUp && (
-          <Text style={styles.loadingSub}>{t("wakingUpSub")}</Text>
-        )}
+        {wakingUp && <Text style={styles.loadingSub}>{t("wakingUpSub")}</Text>}
       </SafeAreaView>
     );
   }
