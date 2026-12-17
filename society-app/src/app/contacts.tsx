@@ -49,7 +49,7 @@ interface UsefulNumber {
 }
 
 export default function UsefulNumbersScreen() {
-  const { isAdmin, adminPin } = useAuth();
+  const { isAdmin, adminPin, residentToken } = useAuth();
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
   const { t, isGujarati } = useLanguage();
@@ -139,26 +139,39 @@ export default function UsefulNumbersScreen() {
     setModalVisible(true);
   };
 
-  const fetchContacts = useCallback(async (isPullRefresh = false) => {
-    if (isPullRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const fetchContacts = useCallback(
+    async (isPullRefresh = false) => {
+      if (!residentToken) {
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
 
-    try {
-      const res = await fetch(`${API_URL}?t=${Date.now()}`);
-      const rawText = await res.text();
-      if (!res.ok) return;
-      const data: UsefulNumber[] = JSON.parse(rawText);
-      setContacts(data);
-    } catch (err) {
-      console.error("Error fetching useful numbers:", err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (isPullRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      try {
+        const res = await fetch(`${API_URL}?t=${Date.now()}`, {
+          headers: {
+            Authorization: `Bearer ${residentToken}`,
+          },
+        });
+        const rawText = await res.text();
+        if (!res.ok) return;
+        const data: UsefulNumber[] = JSON.parse(rawText);
+        setContacts(data);
+      } catch (err) {
+        console.error("Error fetching useful numbers:", err);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [residentToken],
+  );
 
   useEffect(() => {
     fetchContacts();
@@ -189,6 +202,7 @@ export default function UsefulNumbersScreen() {
         method,
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
@@ -243,7 +257,10 @@ export default function UsefulNumbersScreen() {
             try {
               const res = await fetch(`${API_URL}/${item._id}`, {
                 method: "DELETE",
-                headers: { "x-admin-pin": adminPin },
+                headers: {
+                  "x-admin-pin": adminPin,
+                  Authorization: `Bearer ${residentToken}`,
+                },
               });
               if (!res.ok) {
                 const data = await res.json().catch(() => ({}));

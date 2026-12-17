@@ -263,6 +263,9 @@ export default function ReceiptsScreen() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(residentToken
+            ? { Authorization: `Bearer ${residentToken}` }
+            : {}),
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
@@ -334,6 +337,9 @@ export default function ReceiptsScreen() {
               const res = await fetch(`${API_URL}/${receipt._id}`, {
                 method: "DELETE",
                 headers: {
+                  ...(residentToken
+                    ? { Authorization: `Bearer ${residentToken}` }
+                    : {}),
                   "x-admin-pin": adminPin,
                 },
               });

@@ -134,10 +134,11 @@ export default function SuggestionsScreen() {
         const headers: Record<string, string> = {
           "Cache-Control": "no-cache",
         };
+        if (residentToken) {
+          headers["Authorization"] = `Bearer ${residentToken}`;
+        }
         if (isAdmin && adminPin) {
           headers["x-admin-pin"] = adminPin;
-        } else if (residentToken) {
-          headers["Authorization"] = `Bearer ${residentToken}`;
         }
 
         const res = await fetch(`${API_URL}?t=${Date.now()}`, { headers });
@@ -167,10 +168,12 @@ export default function SuggestionsScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (!residentToken) return;
       fetchSuggestions();
 
       const socket = io(SOCKET_URL, {
         transports: ["websocket", "polling"],
+        auth: { token: residentToken },
       });
 
       socket.on(
@@ -218,7 +221,7 @@ export default function SuggestionsScreen() {
         socket.disconnect();
         clearInterval(interval);
       };
-    }, [fetchSuggestions, canAccess, isAdmin, residentPlotNo]),
+    }, [fetchSuggestions, canAccess, isAdmin, residentPlotNo, residentToken]),
   );
 
   const handleSubmitSuggestion = async () => {
@@ -286,6 +289,7 @@ export default function SuggestionsScreen() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
@@ -329,6 +333,7 @@ export default function SuggestionsScreen() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
         body: JSON.stringify({
@@ -379,6 +384,7 @@ export default function SuggestionsScreen() {
                 method: "DELETE",
                 headers: {
                   "x-admin-pin": adminPin,
+                  Authorization: `Bearer ${residentToken}`,
                 },
               });
               const data = await parseJsonSafe(res);

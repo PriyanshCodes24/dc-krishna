@@ -119,31 +119,46 @@ export default function PollsScreen() {
     resetForm();
   };
 
-  const fetchPolls = useCallback(async (showSpinner = false) => {
-    if (showSpinner) setRefreshing(true);
-    try {
-      const res = await fetch(`${API_URL}?t=${Date.now()}`, {
-        headers: { "Cache-Control": "no-cache" },
-      });
-      const data = await parseJsonSafe(res);
-      if (Array.isArray(data)) {
-        setPolls(data.filter((p) => p && p._id));
+  const fetchPolls = useCallback(
+    async (showSpinner = false) => {
+      if (!residentToken) {
+        setLoading(false);
+        if (showSpinner) setRefreshing(false);
+        return;
       }
-    } catch (err) {
-      console.error("Failed to fetch polls:", err);
-    } finally {
-      setLoading(false);
-      if (showSpinner) setRefreshing(false);
-    }
-  }, []);
+
+      if (showSpinner) setRefreshing(true);
+      try {
+        const res = await fetch(`${API_URL}?t=${Date.now()}`, {
+          headers: {
+            "Cache-Control": "no-cache",
+            Authorization: `Bearer ${residentToken}`,
+          },
+        });
+        const data = await parseJsonSafe(res);
+        if (Array.isArray(data)) {
+          setPolls(data.filter((p) => p && p._id));
+        }
+      } catch (err) {
+        console.error("Failed to fetch polls:", err);
+      } finally {
+        setLoading(false);
+        if (showSpinner) setRefreshing(false);
+      }
+    },
+    [residentToken],
+  );
 
   // Fetch on tab focus + Socket.IO live sync + 15s fallback refresh
   useFocusEffect(
     useCallback(() => {
+      if (!residentToken) return;
+
       fetchPolls();
 
       const socket = io(SOCKET_URL, {
         transports: ["websocket", "polling"],
+        auth: { token: residentToken },
       });
 
       socket.on(
@@ -177,7 +192,7 @@ export default function PollsScreen() {
         socket.disconnect();
         clearInterval(interval);
       };
-    }, [fetchPolls]),
+    }, [fetchPolls, residentToken]),
   );
 
   const updateOptionText = (index: number, value: string) => {
@@ -218,8 +233,10 @@ export default function PollsScreen() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
+
         body: JSON.stringify({
           question: question.trim(),
           description: description.trim(),
@@ -312,6 +329,7 @@ export default function PollsScreen() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${residentToken}`,
           "x-admin-pin": adminPin,
         },
       });
@@ -353,6 +371,7 @@ export default function PollsScreen() {
               const res = await fetch(`${API_URL}/${poll._id}`, {
                 method: "DELETE",
                 headers: {
+                  Authorization: `Bearer ${residentToken}`,
                   "x-admin-pin": adminPin,
                 },
               });
