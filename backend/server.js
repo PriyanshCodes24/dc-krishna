@@ -6,7 +6,10 @@ const cors = require("cors");
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
-const { authMiddleware } = require("./middleware/authMiddleware");
+const {
+  authMiddleware,
+  verifyResidentToken,
+} = require("./middleware/authMiddleware");
 
 const app = express();
 const server = http.createServer(app);
@@ -21,16 +24,19 @@ io.use((socket, next) => {
     return next(new Error("AUTH_REQUIRED"));
   }
 
-  try {
-    socket.user = jwt.verify(token, process.env.JWT_SECRET);
-    next();
-  } catch (err) {
-    next(new Error("AUTH_INVALID"));
+  const decoded = verifyResidentToken(token);
+  if (!decoded) {
+    return next(new Error("AUTH_INVALID"));
   }
+
+  socket.user = decoded;
+  next();
 });
 
 io.on("connection", (socket) => {
-  console.log(`Socket connected: plot=${socket.user?.plotNo} admin=${socket.user?.isAdmin}`);
+  console.log(
+    `Socket connected: plot=${socket.user?.plotNo} admin=${socket.user?.isAdmin}`,
+  );
   socket.on("disconnect", () => {
     console.log(`Socket disconnected: plot=${socket.user?.plotNo}`);
   });
