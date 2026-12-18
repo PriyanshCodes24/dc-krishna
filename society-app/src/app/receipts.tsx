@@ -57,6 +57,14 @@ interface Receipt extends ReceiptData {
 
 type ReceiptFilter = "ALL" | "MY_PLOT";
 
+type FieldErrors = {
+  plotNo?: string;
+  payerName?: string;
+  customPurpose?: string;
+  amount?: string;
+  generatedBy?: string;
+};
+
 export default function ReceiptsScreen() {
   const auth = useAuth() as any;
   const {
@@ -84,7 +92,8 @@ export default function ReceiptsScreen() {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [purposeModalVisible, setPurposeModalVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState("");
   const [busyReceiptId, setBusyReceiptId] = useState<string | null>(null);
   const [deletingReceiptId, setDeletingReceiptId] = useState<string | null>(
     null,
@@ -117,6 +126,16 @@ export default function ReceiptsScreen() {
   const amountRef = useRef<AppInputRef>(null);
   const generatedByRef = useRef<AppInputRef>(null);
   const transactionRefInputRef = useRef<AppInputRef>(null);
+
+  const clearFieldError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (serverError) setServerError("");
+  };
 
   const getPurposeDisplay = useCallback(
     (purposeValue: string) => {
@@ -162,7 +181,8 @@ export default function ReceiptsScreen() {
     setPaymentMode("Cash");
     setTransactionRef("");
     setGeneratedBy(defaultCollector);
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
   }, [defaultCollector]);
 
   const openCreateModal = () => {
@@ -224,39 +244,62 @@ export default function ReceiptsScreen() {
   }, [fetchReceipts]);
 
   const handleSaveReceipt = async () => {
-    setFormError("");
+    setServerError("");
     const cleanPlot = plotNo.trim().toUpperCase();
     const cleanPayer = payerName.trim();
     const cleanCollector = generatedBy.trim();
-    const numericAmount = Number(amount.trim());
+    const rawAmount = amount.trim();
+    const numericAmount = Number(rawAmount);
 
-    if (!cleanPlot || !cleanPayer || !amount.trim() || !cleanCollector) {
-      setFormError(
-        isGujarati
-          ? "પ્લોટ નંબર, ચુકવનારનું નામ, રકમ અને ઉઘરાવનારનું નામ જરૂરી છે."
-          : "Plot No, Payer Name, Amount, and Collected By are required.",
-      );
+    const errors: FieldErrors = {};
+
+    if (!cleanPlot) {
+      errors.plotNo = isGujarati
+        ? "પ્લોટ નંબર લખો (દા.ત. A14, B75)."
+        : "Enter a plot number (e.g. A14, B75).";
+    }
+    if (!cleanPayer) {
+      errors.payerName = isGujarati
+        ? "ચુકવનારનું નામ લખો."
+        : "Enter the payer's name.";
+    }
+    if (isCustomPurpose && !finalPurpose) {
+      errors.customPurpose = isGujarati
+        ? "કૃપા કરીને ચુકવણીનો હેતુ લખો."
+        : "Enter a custom purpose.";
+    }
+    if (!rawAmount) {
+      errors.amount = isGujarati
+        ? "રકમ લખો."
+        : "Enter the payment amount.";
+    } else if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+      errors.amount = isGujarati
+        ? "₹0 થી વધુની માન્ય રકમ નાખો."
+        : "Enter a valid amount greater than ₹0.";
+    }
+    if (!cleanCollector) {
+      errors.generatedBy = isGujarati
+        ? "ઉઘરાવનારનું નામ લખો."
+        : "Enter the collector's name.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.plotNo) {
+        plotNoRef.current?.focus();
+      } else if (errors.payerName) {
+        payerNameRef.current?.focus();
+      } else if (errors.customPurpose) {
+        customPurposeRef.current?.focus();
+      } else if (errors.amount) {
+        amountRef.current?.focus();
+      } else if (errors.generatedBy) {
+        generatedByRef.current?.focus();
+      }
       return;
     }
 
-    if (Number.isNaN(numericAmount) || numericAmount <= 0) {
-      setFormError(
-        isGujarati
-          ? "કૃપા કરીને ₹0 થી વધુની માન્ય રકમ નાખો."
-          : "Please enter a valid amount greater than ₹0.",
-      );
-      return;
-    }
-
-    if (!finalPurpose) {
-      setFormError(
-        isGujarati
-          ? "કૃપા કરીને ચુકવણીનો હેતુ લખો."
-          : "Please enter a custom purpose.",
-      );
-      return;
-    }
-
+    setFieldErrors({});
     setSubmitting(true);
     try {
       const res = await fetch(API_URL, {
@@ -309,7 +352,7 @@ export default function ReceiptsScreen() {
         { variant: "success" },
       );
     } catch (err: any) {
-      setFormError(err.message || "Could not save receipt. Please try again.");
+      setServerError(err.message || "Could not save receipt. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -883,19 +926,42 @@ export default function ReceiptsScreen() {
                 ref={plotNoRef}
                 placeholder="e.g. A14 or B75"
                 value={plotNo}
-                onChangeText={setPlotNo}
+                onChangeText={(text) => {
+                  setPlotNo(text);
+                  clearFieldError("plotNo");
+                }}
                 autoCapitalize="characters"
                 maxLength={6}
                 returnKeyType="next"
                 onSubmitEditing={() => payerNameRef.current?.focus()}
+                style={
+                  fieldErrors.plotNo
+                    ? { borderColor: colors.danger }
+                    : undefined
+                }
               />
+              {fieldErrors.plotNo ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.plotNo}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("receivedFromLabel")}</Text>
               <AppInput
                 ref={payerNameRef}
                 placeholder="e.g. Rajeshbhai Patel"
                 value={payerName}
-                onChangeText={setPayerName}
+                onChangeText={(text) => {
+                  setPayerName(text);
+                  clearFieldError("payerName");
+                }}
                 returnKeyType="next"
                 onSubmitEditing={() => {
                   if (isCustomPurpose) {
@@ -904,7 +970,24 @@ export default function ReceiptsScreen() {
                     amountRef.current?.focus();
                   }
                 }}
+                style={
+                  fieldErrors.payerName
+                    ? { borderColor: colors.danger }
+                    : undefined
+                }
               />
+              {fieldErrors.payerName ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.payerName}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.sectionHeading}>
                 {t("paymentDetailsSection")}
@@ -927,14 +1010,36 @@ export default function ReceiptsScreen() {
               </TouchableOpacity>
 
               {isCustomPurpose && (
-                <AppInput
-                  ref={customPurposeRef}
-                  placeholder={t("customPurposePlaceholder")}
-                  value={customPurpose}
-                  onChangeText={setCustomPurpose}
-                  returnKeyType="next"
-                  onSubmitEditing={() => amountRef.current?.focus()}
-                />
+                <>
+                  <AppInput
+                    ref={customPurposeRef}
+                    placeholder={t("customPurposePlaceholder")}
+                    value={customPurpose}
+                    onChangeText={(text) => {
+                      setCustomPurpose(text);
+                      clearFieldError("customPurpose");
+                    }}
+                    returnKeyType="next"
+                    onSubmitEditing={() => amountRef.current?.focus()}
+                    style={
+                      fieldErrors.customPurpose
+                        ? { borderColor: colors.danger }
+                        : undefined
+                    }
+                  />
+                  {fieldErrors.customPurpose ? (
+                    <View style={styles.inlineErrorRow}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={14}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.inlineErrorText}>
+                        {fieldErrors.customPurpose}
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
               )}
 
               <Text style={styles.label}>{t("amountLabel")}</Text>
@@ -943,10 +1048,30 @@ export default function ReceiptsScreen() {
                 placeholder="e.g. 5000"
                 keyboardType="numeric"
                 value={amount}
-                onChangeText={setAmount}
+                onChangeText={(text) => {
+                  setAmount(text);
+                  clearFieldError("amount");
+                }}
                 returnKeyType="next"
                 onSubmitEditing={() => generatedByRef.current?.focus()}
+                style={
+                  fieldErrors.amount
+                    ? { borderColor: colors.danger }
+                    : undefined
+                }
               />
+              {fieldErrors.amount ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.amount}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("paymentModeLabel")}</Text>
               <View style={styles.modeGrid}>
@@ -987,19 +1112,26 @@ export default function ReceiptsScreen() {
                   ref={generatedByRef}
                   placeholder="e.g. Rameshbhai Shah (B12)"
                   value={generatedBy}
-                  onChangeText={setGeneratedBy}
+                  onChangeText={(text) => {
+                    setGeneratedBy(text);
+                    clearFieldError("generatedBy");
+                  }}
                   returnKeyType="next"
                   onSubmitEditing={() =>
                     transactionRefInputRef.current?.focus()
                   }
-                  style={
-                    generatedBy.length > 0 ? styles.inputWithClear : undefined
-                  }
+                  style={[
+                    generatedBy.length > 0 ? styles.inputWithClear : undefined,
+                    fieldErrors.generatedBy
+                      ? { borderColor: colors.danger }
+                      : undefined,
+                  ]}
                 />
                 {generatedBy.length > 0 && (
                   <TouchableOpacity
                     onPress={() => {
                       setGeneratedBy("");
+                      clearFieldError("generatedBy");
                       generatedByRef.current?.focus();
                     }}
                     style={styles.inputClearBtn}
@@ -1013,6 +1145,18 @@ export default function ReceiptsScreen() {
                   </TouchableOpacity>
                 )}
               </View>
+              {fieldErrors.generatedBy ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.generatedBy}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("transactionRefLabel")}</Text>
               <AppInput
@@ -1024,16 +1168,16 @@ export default function ReceiptsScreen() {
                 onSubmitEditing={handleSaveReceipt}
               />
 
-              {Boolean(formError) && (
-                <View style={styles.formErrorBox}>
+              {serverError ? (
+                <View style={styles.inlineErrorRow}>
                   <Ionicons
-                    name="alert-circle"
-                    size={16}
+                    name="alert-circle-outline"
+                    size={14}
                     color={colors.danger}
                   />
-                  <Text style={styles.formErrorText}>{formError}</Text>
+                  <Text style={styles.inlineErrorText}>{serverError}</Text>
                 </View>
-              )}
+              ) : null}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -1110,6 +1254,7 @@ export default function ReceiptsScreen() {
                       const isOther = option.value === "Other (Custom)...";
                       if (!isOther) {
                         setCustomPurpose("");
+                        clearFieldError("customPurpose");
                       }
                       setPurposeModalVisible(false);
                       setTimeout(() => {
@@ -1665,21 +1810,19 @@ const createStyles = (colors: ThemeColors) =>
       right: 12,
       top: 13,
     },
-    formErrorBox: {
+    inlineErrorRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      backgroundColor: colors.dangerLight,
-      borderRadius: radius.md,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginTop: 4,
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
     },
-    formErrorText: {
-      flex: 1,
-      fontSize: 13,
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
       fontWeight: "600",
       color: colors.danger,
+      lineHeight: 16,
     },
     modalFooter: {
       flexDirection: "row",

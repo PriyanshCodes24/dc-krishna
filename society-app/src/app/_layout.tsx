@@ -135,6 +135,7 @@ function AppTabs() {
   const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
   const [checking, setChecking] = useState(false);
   const pinInputRef = useRef<AppInputRef>(null);
 
@@ -213,29 +214,44 @@ function AppTabs() {
     return () => sub.remove();
   }, [showAlert]);
 
+  const closePinModal = () => {
+    setPinModalVisible(false);
+    setPinInput("");
+    setPinError("");
+  };
+
   const handleTogglePress = () => {
     if (isAdmin) {
       lockAdmin();
       showAlert("Locked", "Switched back to Resident (read-only) mode.");
     } else {
       setPinInput("");
+      setPinError("");
       setPinModalVisible(true);
     }
   };
 
   const handleUnlock = async () => {
-    if (!pinInput.trim()) return;
+    const cleanPin = pinInput.trim();
+    if (cleanPin.length < 4) {
+      setPinError("Enter a valid 4–6 digit Committee PIN.");
+      pinInputRef.current?.focus();
+      return;
+    }
+
+    setPinError("");
     setChecking(true);
-    const ok = await unlockAdmin(pinInput.trim());
+    const ok = await unlockAdmin(cleanPin);
     setChecking(false);
 
     if (ok) {
-      setPinModalVisible(false);
-      setPinInput("");
+      closePinModal();
     } else {
-      showAlert("Access Denied", "Incorrect Committee PIN.");
+      setPinError("Incorrect Committee PIN. Please try again.");
+      pinInputRef.current?.focus();
     }
   };
+
   useEffect(() => {
     if (!isAuthLoading && !isResidentLoggedIn) {
       openLoginModal();
@@ -517,7 +533,7 @@ function AppTabs() {
         visible={pinModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setPinModalVisible(false)}
+        onRequestClose={closePinModal}
       >
         <View style={styles.overlay}>
           <KeyboardAvoidingView
@@ -559,7 +575,7 @@ function AppTabs() {
                 </View>
 
                 <TouchableOpacity
-                  onPress={() => setPinModalVisible(false)}
+                  onPress={closePinModal}
                   style={[
                     styles.closeBtn,
                     { backgroundColor: colors.background },
@@ -588,15 +604,38 @@ function AppTabs() {
                 secureTextEntry
                 maxLength={6}
                 value={pinInput}
-                onChangeText={setPinInput}
+                onChangeText={(text) => {
+                  setPinInput(text.replace(/\D/g, "").slice(0, 6));
+                  if (pinError) setPinError("");
+                }}
                 returnKeyType="done"
                 onSubmitEditing={handleUnlock}
+                style={pinError ? { borderColor: colors.danger } : undefined}
               />
+
+              {pinError ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text
+                    style={[styles.inlineErrorText, { color: colors.danger }]}
+                  >
+                    {pinError}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[styles.inlineHintText, { color: colors.muted }]}>
+                  Digits only (4–6 numbers). Contact the committee if needed.
+                </Text>
+              )}
 
               <View style={styles.row}>
                 <TouchableOpacity
                   style={[styles.cancelBtn, { borderColor: colors.border }]}
-                  onPress={() => setPinModalVisible(false)}
+                  onPress={closePinModal}
                 >
                   <Text
                     style={[styles.cancelText, { color: colors.textSecondary }]}
@@ -723,6 +762,26 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 19,
     marginBottom: 14,
+  },
+  inlineErrorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: -6,
+    marginBottom: 10,
+  },
+  inlineErrorText: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    lineHeight: 16,
+  },
+  inlineHintText: {
+    fontSize: 11.5,
+    fontWeight: "400",
+    marginTop: -6,
+    marginBottom: 10,
+    lineHeight: 15,
   },
   row: {
     flexDirection: "row",

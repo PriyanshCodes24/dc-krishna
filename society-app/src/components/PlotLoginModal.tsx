@@ -24,6 +24,12 @@ interface PlotSuggestion {
   owner?: { name?: string };
 }
 
+type FieldErrors = {
+  plot?: string;
+  setupCode?: string;
+  password?: string;
+};
+
 export function PlotLoginModal() {
   const {
     isResidentLoggedIn,
@@ -51,10 +57,22 @@ export function PlotLoginModal() {
   const [loading, setLoading] = useState(false);
   const [requestingReset, setRequestingReset] = useState(false);
   const [displayLoggedIn, setDisplayLoggedIn] = useState(isResidentLoggedIn);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState("");
 
   const plotInputRef = useRef<AppInputRef>(null);
   const setupCodeRef = useRef<AppInputRef>(null);
   const passwordRef = useRef<AppInputRef>(null);
+
+  const clearFieldError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (serverError) setServerError("");
+  };
 
   useEffect(() => {
     if (loginModalVisible) {
@@ -64,6 +82,8 @@ export function PlotLoginModal() {
       setPlotInfo(null);
       setSetupCode("");
       setPassword("");
+      setFieldErrors({});
+      setServerError("");
 
       if (!isResidentLoggedIn) {
         fetch(`${API_BASE_URL}/plots?t=${Date.now()}`)
@@ -109,28 +129,34 @@ export function PlotLoginModal() {
       .slice(0, 6);
   }, [allPlots, plotInput]);
 
+  const handleGoBackToPlot = () => {
+    setStep("plot");
+    setFieldErrors({});
+    setServerError("");
+  };
+
   const handleCheckPlot = async (overridePlotNo?: string) => {
     const targetPlot = (overridePlotNo ?? plotInput).trim();
+    setServerError("");
+
     if (!targetPlot) {
-      showAlert(
-        t("houseNumberNeededTitle"),
-        t("houseNumberNeededMsg"),
-        undefined,
-        {
-          variant: "warning",
-        },
-      );
+      setFieldErrors({ plot: t("houseNumberNeededMsg") });
+      plotInputRef.current?.focus();
       return;
     }
+
+    setFieldErrors({});
     setLoading(true);
     try {
       const info = await checkPlot(targetPlot);
       setPlotInput(info.plotNo);
       setPlotInfo(info);
+      setFieldErrors({});
+      setServerError("");
       setStep("auth");
     } catch (err: any) {
-      showAlert(t("houseNotFoundTitle"), err.message, undefined, {
-        variant: "danger",
+      setFieldErrors({
+        plot: err.message || t("houseNotFoundTitle"),
       });
     } finally {
       setLoading(false);
@@ -139,31 +165,34 @@ export function PlotLoginModal() {
 
   const handleSubmitAuth = async () => {
     if (!plotInfo) return;
+    setServerError("");
+
+    const errors: FieldErrors = {};
+    const cleanCode = setupCode.replace(/\D/g, "");
+
+    if (!plotInfo.hasPassword && cleanCode.length !== 6) {
+      errors.setupCode = t("checkSetupCodeMsg");
+    }
     if (password.trim().length < 4) {
-      showAlert(t("tooShortTitle"), t("tooShortMsg"), undefined, {
-        variant: "warning",
-      });
+      errors.password = t("tooShortMsg");
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.setupCode) {
+        setupCodeRef.current?.focus();
+      } else if (errors.password) {
+        passwordRef.current?.focus();
+      }
       return;
     }
 
+    setFieldErrors({});
     setLoading(true);
     try {
       if (plotInfo.hasPassword) {
         await loginPlot(plotInfo.plotNo, password);
       } else {
-        const cleanCode = setupCode.replace(/\D/g, "");
-        if (cleanCode.length !== 6) {
-          showAlert(
-            t("checkSetupCodeTitle"),
-            t("checkSetupCodeMsg"),
-            undefined,
-            {
-              variant: "warning",
-            },
-          );
-          setLoading(false);
-          return;
-        }
         await setupPlotPassword(plotInfo.plotNo, cleanCode, password);
       }
       closeLoginModal();
@@ -174,9 +203,7 @@ export function PlotLoginModal() {
         { variant: "success" },
       );
     } catch (err: any) {
-      showAlert(t("couldNotLoginTitle"), err.message, undefined, {
-        variant: "danger",
-      });
+      setServerError(err.message || t("couldNotLoginTitle"));
     } finally {
       setLoading(false);
     }
@@ -184,6 +211,7 @@ export function PlotLoginModal() {
 
   const handleRequestReset = () => {
     if (!plotInfo || requestingReset) return;
+    setServerError("");
 
     showAlert(
       t("requestNewCodeTitle"),
@@ -213,9 +241,7 @@ export function PlotLoginModal() {
                 { variant: "success" },
               );
             } catch (err: any) {
-              showAlert(t("requestFailedTitle"), err.message, undefined, {
-                variant: "danger",
-              });
+              setServerError(err.message || t("requestFailedTitle"));
             } finally {
               setRequestingReset(false);
             }
@@ -313,14 +339,19 @@ export function PlotLoginModal() {
                     style={[
                       styles.largeInput,
                       plotInput.length > 0 && { paddingRight: 38 },
+                      fieldErrors.plot && { borderColor: colors.danger },
                     ]}
                     value={plotInput}
-                    onChangeText={setPlotInput}
+                    onChangeText={(text) => {
+                      setPlotInput(text);
+                      clearFieldError("plot");
+                    }}
                   />
                   {plotInput.length > 0 && (
                     <TouchableOpacity
                       onPress={() => {
                         setPlotInput("");
+                        clearFieldError("plot");
                         plotInputRef.current?.focus();
                       }}
                       style={styles.clearInputBtn}
@@ -335,6 +366,23 @@ export function PlotLoginModal() {
                   )}
                 </View>
 
+                {fieldErrors.plot ? (
+                  <View style={styles.inlineErrorRow}>
+                    <Ionicons
+                      name="alert-circle-outline"
+                      size={14}
+                      color={colors.danger}
+                    />
+                    <Text style={styles.inlineErrorText}>
+                      {fieldErrors.plot}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.inlineHintText}>
+                    Example: B75, A39, or type owner name
+                  </Text>
+                )}
+
                 {filteredSuggestions.length > 0 && (
                   <View style={styles.dropdownBox}>
                     {filteredSuggestions.map((item, index) => (
@@ -348,7 +396,10 @@ export function PlotLoginModal() {
                         ]}
                         activeOpacity={0.75}
                         disabled={loading}
-                        onPress={() => handleCheckPlot(item.plotNo)}
+                        onPress={() => {
+                          clearFieldError("plot");
+                          handleCheckPlot(item.plotNo);
+                        }}
                       >
                         <View style={styles.dropdownPlotPill}>
                           <Text style={styles.dropdownPlotText}>
@@ -401,7 +452,7 @@ export function PlotLoginModal() {
                   </View>
                   <TouchableOpacity
                     style={styles.changeBtn}
-                    onPress={() => setStep("plot")}
+                    onPress={handleGoBackToPlot}
                   >
                     <Text style={styles.changeLink}>{t("change")}</Text>
                   </TouchableOpacity>
@@ -421,10 +472,32 @@ export function PlotLoginModal() {
                       maxLength={6}
                       returnKeyType="next"
                       onSubmitEditing={() => passwordRef.current?.focus()}
-                      style={styles.largeInput}
+                      style={[
+                        styles.largeInput,
+                        fieldErrors.setupCode && { borderColor: colors.danger },
+                      ]}
                       value={setupCode}
-                      onChangeText={setSetupCode}
+                      onChangeText={(text) => {
+                        setSetupCode(text.replace(/\D/g, "").slice(0, 6));
+                        clearFieldError("setupCode");
+                      }}
                     />
+                    {fieldErrors.setupCode ? (
+                      <View style={styles.inlineErrorRow}>
+                        <Ionicons
+                          name="alert-circle-outline"
+                          size={14}
+                          color={colors.danger}
+                        />
+                        <Text style={styles.inlineErrorText}>
+                          {fieldErrors.setupCode}
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.inlineHintText}>
+                        Enter the 6-digit code sent on WhatsApp
+                      </Text>
+                    )}
 
                     <Text style={styles.fieldLabel}>
                       {t("createPasswordLabel")}
@@ -435,10 +508,32 @@ export function PlotLoginModal() {
                       secureTextEntry
                       returnKeyType="done"
                       onSubmitEditing={handleSubmitAuth}
-                      style={styles.largeInput}
+                      style={[
+                        styles.largeInput,
+                        fieldErrors.password && { borderColor: colors.danger },
+                      ]}
                       value={password}
-                      onChangeText={setPassword}
+                      onChangeText={(text) => {
+                        setPassword(text);
+                        clearFieldError("password");
+                      }}
                     />
+                    {fieldErrors.password ? (
+                      <View style={styles.inlineErrorRow}>
+                        <Ionicons
+                          name="alert-circle-outline"
+                          size={14}
+                          color={colors.danger}
+                        />
+                        <Text style={styles.inlineErrorText}>
+                          {fieldErrors.password}
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.inlineHintText}>
+                        Use at least 4 characters
+                      </Text>
+                    )}
 
                     <TouchableOpacity
                       style={styles.forgotLinkWrap}
@@ -467,10 +562,28 @@ export function PlotLoginModal() {
                       secureTextEntry
                       returnKeyType="done"
                       onSubmitEditing={handleSubmitAuth}
-                      style={styles.largeInput}
+                      style={[
+                        styles.largeInput,
+                        fieldErrors.password && { borderColor: colors.danger },
+                      ]}
                       value={password}
-                      onChangeText={setPassword}
+                      onChangeText={(text) => {
+                        setPassword(text);
+                        clearFieldError("password");
+                      }}
                     />
+                    {fieldErrors.password ? (
+                      <View style={styles.inlineErrorRow}>
+                        <Ionicons
+                          name="alert-circle-outline"
+                          size={14}
+                          color={colors.danger}
+                        />
+                        <Text style={styles.inlineErrorText}>
+                          {fieldErrors.password}
+                        </Text>
+                      </View>
+                    ) : null}
 
                     <TouchableOpacity
                       style={styles.forgotLinkWrap}
@@ -485,6 +598,17 @@ export function PlotLoginModal() {
                     </TouchableOpacity>
                   </>
                 )}
+
+                {serverError ? (
+                  <View style={styles.inlineErrorRow}>
+                    <Ionicons
+                      name="alert-circle-outline"
+                      size={14}
+                      color={colors.danger}
+                    />
+                    <Text style={styles.inlineErrorText}>{serverError}</Text>
+                  </View>
+                ) : null}
 
                 <TouchableOpacity
                   style={styles.fullPrimaryBtn}
@@ -502,7 +626,7 @@ export function PlotLoginModal() {
 
                 <TouchableOpacity
                   style={styles.fullSecondaryBtn}
-                  onPress={() => setStep("plot")}
+                  onPress={handleGoBackToPlot}
                 >
                   <Text style={styles.fullSecondaryText}>{t("back")}</Text>
                 </TouchableOpacity>
@@ -584,8 +708,30 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 17,
       paddingVertical: 13,
     },
+    inlineErrorRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
+    },
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.danger,
+      lineHeight: 16,
+    },
+    inlineHintText: {
+      fontSize: 11.5,
+      fontWeight: "400",
+      color: colors.muted,
+      marginTop: -6,
+      marginBottom: 10,
+      lineHeight: 15,
+    },
     dropdownBox: {
-      marginTop: -4,
+      marginTop: -2,
       marginBottom: 12,
       backgroundColor: colors.background,
       borderWidth: 1,

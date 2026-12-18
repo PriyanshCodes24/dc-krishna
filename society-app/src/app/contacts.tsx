@@ -48,6 +48,12 @@ interface UsefulNumber {
   phone: string;
 }
 
+type FieldErrors = {
+  customRole?: string;
+  name?: string;
+  phone?: string;
+};
+
 export default function UsefulNumbersScreen() {
   const { isAdmin, adminPin, residentToken } = useAuth();
   const { colors, sharedStyles } = useTheme();
@@ -65,7 +71,8 @@ export default function UsefulNumbersScreen() {
   const [roleModalVisible, setRoleModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState("");
 
   const [selectedRole, setSelectedRole] = useState<string>("Plumber");
   const [customRole, setCustomRole] = useState("");
@@ -78,6 +85,16 @@ export default function UsefulNumbersScreen() {
 
   const isCustomRole = selectedRole === "Other (Custom)...";
   const finalRole = isCustomRole ? customRole.trim() : selectedRole;
+
+  const clearFieldError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (serverError) setServerError("");
+  };
 
   const getRoleDisplay = useCallback(
     (roleValue: string) => {
@@ -104,7 +121,8 @@ export default function UsefulNumbersScreen() {
     setCustomRole("");
     setName("");
     setPhone("");
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
   };
 
   const closeModal = () => {
@@ -119,7 +137,8 @@ export default function UsefulNumbersScreen() {
   };
 
   const openEditModal = (item: UsefulNumber) => {
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
     setEditingId(item._id);
     const existingRole = item.role || "Plumber";
     const matchedPreset = ROLE_OPTIONS.find(
@@ -178,20 +197,42 @@ export default function UsefulNumbersScreen() {
   }, [fetchContacts]);
 
   const handleSave = async () => {
-    setFormError("");
+    setServerError("");
     const cleanRole = finalRole;
     const cleanName = name.trim();
     const cleanPhone = phone.replace(/[^\d+]/g, "");
 
-    if (!cleanRole || !cleanName || !cleanPhone) {
-      setFormError(
-        isGujarati
-          ? "સેવા / કામ, વ્યક્તિ / હેલ્પલાઇનનું નામ અને ફોન નંબર જરૂરી છે."
-          : "Service / Role, Person / Helpline Name, and Phone Number are required.",
-      );
+    const errors: FieldErrors = {};
+
+    if (isCustomRole && !cleanRole) {
+      errors.customRole = isGujarati
+        ? "કૃપા કરીને સેવા / કામનું નામ લખો."
+        : "Enter a custom service or role name.";
+    }
+    if (!cleanName) {
+      errors.name = isGujarati
+        ? "વ્યક્તિ અથવા હેલ્પલાઇનનું નામ લખો."
+        : "Enter the person or helpline name.";
+    }
+    if (!cleanPhone) {
+      errors.phone = isGujarati
+        ? "ફોન નંબર લખો."
+        : "Enter a phone or helpline number.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.customRole) {
+        customRoleRef.current?.focus();
+      } else if (errors.name) {
+        nameRef.current?.focus();
+      } else if (errors.phone) {
+        phoneRef.current?.focus();
+      }
       return;
     }
 
+    setFieldErrors({});
     setSaving(true);
     try {
       const isEditing = Boolean(editingId);
@@ -238,7 +279,7 @@ export default function UsefulNumbersScreen() {
         { variant: "success" },
       );
     } catch (err: any) {
-      setFormError(err.message || "Could not save. Please try again.");
+      setServerError(err.message || "Could not save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -532,14 +573,36 @@ export default function UsefulNumbersScreen() {
               </TouchableOpacity>
 
               {isCustomRole && (
-                <AppInput
-                  ref={customRoleRef}
-                  placeholder={t("customServicePlaceholder")}
-                  value={customRole}
-                  onChangeText={setCustomRole}
-                  returnKeyType="next"
-                  onSubmitEditing={() => nameRef.current?.focus()}
-                />
+                <>
+                  <AppInput
+                    ref={customRoleRef}
+                    placeholder={t("customServicePlaceholder")}
+                    value={customRole}
+                    onChangeText={(text) => {
+                      setCustomRole(text);
+                      clearFieldError("customRole");
+                    }}
+                    returnKeyType="next"
+                    onSubmitEditing={() => nameRef.current?.focus()}
+                    style={
+                      fieldErrors.customRole
+                        ? { borderColor: colors.danger }
+                        : undefined
+                    }
+                  />
+                  {fieldErrors.customRole ? (
+                    <View style={styles.inlineErrorRow}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={14}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.inlineErrorText}>
+                        {fieldErrors.customRole}
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
               )}
 
               <Text style={styles.label}>{t("personHelplineLabel")}</Text>
@@ -547,10 +610,26 @@ export default function UsefulNumbersScreen() {
                 ref={nameRef}
                 placeholder={t("personHelplinePlaceholder")}
                 value={name}
-                onChangeText={setName}
+                onChangeText={(text) => {
+                  setName(text);
+                  clearFieldError("name");
+                }}
                 returnKeyType="next"
                 onSubmitEditing={() => phoneRef.current?.focus()}
+                style={
+                  fieldErrors.name ? { borderColor: colors.danger } : undefined
+                }
               />
+              {fieldErrors.name ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>{fieldErrors.name}</Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("phoneHelplineLabel")}</Text>
               <AppInput
@@ -559,21 +638,39 @@ export default function UsefulNumbersScreen() {
                 keyboardType="phone-pad"
                 maxLength={14}
                 value={phone}
-                onChangeText={(text) => setPhone(formatContactPhoneInput(text))}
+                onChangeText={(text) => {
+                  setPhone(formatContactPhoneInput(text));
+                  clearFieldError("phone");
+                }}
                 returnKeyType="done"
                 onSubmitEditing={handleSave}
+                style={
+                  fieldErrors.phone ? { borderColor: colors.danger } : undefined
+                }
               />
-
-              {Boolean(formError) && (
-                <View style={styles.formErrorBox}>
+              {fieldErrors.phone ? (
+                <View style={styles.inlineErrorRow}>
                   <Ionicons
-                    name="alert-circle"
-                    size={16}
+                    name="alert-circle-outline"
+                    size={14}
                     color={colors.danger}
                   />
-                  <Text style={styles.formErrorText}>{formError}</Text>
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.phone}
+                  </Text>
                 </View>
-              )}
+              ) : null}
+
+              {serverError ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>{serverError}</Text>
+                </View>
+              ) : null}
             </ScrollView>
 
             <View style={styles.modalFooter}>
@@ -651,6 +748,7 @@ export default function UsefulNumbersScreen() {
                       setRoleModalVisible(false);
                       if (option.value !== "Other (Custom)...") {
                         setCustomRole("");
+                        clearFieldError("customRole");
                         setTimeout(() => nameRef.current?.focus(), 120);
                       } else {
                         setTimeout(() => customRoleRef.current?.focus(), 120);
@@ -986,21 +1084,19 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
       fontWeight: "600",
     },
-    formErrorBox: {
+    inlineErrorRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      backgroundColor: colors.dangerLight,
-      borderRadius: radius.md,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginTop: 4,
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
     },
-    formErrorText: {
-      flex: 1,
-      fontSize: 13,
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
       fontWeight: "600",
       color: colors.danger,
+      lineHeight: 16,
     },
     modalFooter: {
       flexDirection: "row",

@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ScrollView,
   RefreshControl,
   KeyboardAvoidingView,
@@ -22,7 +21,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { API_BASE_URL } from "../config/api";
 import { ThemeColors, spacing, radius } from "../theme";
-import { AppInput } from "../components/AppInput";
+import { AppInput, AppInputRef } from "../components/AppInput";
 import { useAlert } from "../context/AlertContext";
 
 const API_URL = `${API_BASE_URL}/suggestions`;
@@ -100,19 +99,45 @@ export default function SuggestionsScreen() {
   const [category, setCategory] = useState<Category>("Water");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [messageError, setMessageError] = useState("");
+  const [serverError, setServerError] = useState("");
 
-  // Admin inline reply drafts & edit-lock state keyed by suggestion _id
+  const messageRef = useRef<AppInputRef>(null);
+
+  // Admin inline reply drafts, edit-lock state & inline errors keyed by suggestion _id
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [editingReplyIds, setEditingReplyIds] = useState<
     Record<string, boolean>
   >({});
+  const [replyErrors, setReplyErrors] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
+  const replyRefs = useRef<Record<string, AppInputRef | null>>({});
+
   const canAccess = isAdmin || (isResidentLoggedIn && Boolean(residentToken));
+
+  useEffect(() => {
+    if (!createModalVisible) return;
+    const timer = setTimeout(() => {
+      messageRef.current?.focus();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [createModalVisible]);
+
+  const clearReplyError = (id: string) => {
+    setReplyErrors((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
 
   const resetForm = () => {
     setCategory("Water");
     setMessage("");
+    setMessageError("");
+    setServerError("");
   };
 
   const closeCreateModal = () => {
@@ -225,6 +250,8 @@ export default function SuggestionsScreen() {
   );
 
   const handleSubmitSuggestion = async () => {
+    setServerError("");
+
     if (!isResidentLoggedIn || !residentToken) {
       showAlert(
         "Sign In Required",
@@ -238,10 +265,12 @@ export default function SuggestionsScreen() {
     }
 
     if (!message.trim()) {
-      showAlert("Missing Details", "Please write your suggestion first.");
+      setMessageError("Please write your suggestion.");
+      messageRef.current?.focus();
       return;
     }
 
+    setMessageError("");
     setSubmitting(true);
     try {
       const res = await fetch(API_URL, {
@@ -272,7 +301,7 @@ export default function SuggestionsScreen() {
         "Your private suggestion has been sent to the Krishna Wing Committee.",
       );
     } catch (err: any) {
-      showAlert("Error", err.message);
+      setServerError(err.message || "Failed to send suggestion.");
     } finally {
       setSubmitting(false);
     }
@@ -323,10 +352,15 @@ export default function SuggestionsScreen() {
     ).trim();
 
     if (!trimmedReply) {
-      showAlert("Empty Reply", "Please type a response before saving.");
+      setReplyErrors((prev) => ({
+        ...prev,
+        [suggestionId]: "Please type a response before saving.",
+      }));
+      replyRefs.current[suggestionId]?.focus();
       return;
     }
 
+    clearReplyError(suggestionId);
     setSavingId(suggestionId);
     try {
       const res = await fetch(`${API_URL}/${suggestionId}`, {
@@ -360,7 +394,10 @@ export default function SuggestionsScreen() {
         }));
       }
     } catch (err: any) {
-      showAlert("Error", err.message);
+      setReplyErrors((prev) => ({
+        ...prev,
+        [suggestionId]: err.message || "Failed to save reply.",
+      }));
     } finally {
       setSavingId(null);
     }
@@ -404,6 +441,7 @@ export default function SuggestionsScreen() {
   };
 
   const startEditingReply = (item: Suggestion) => {
+    clearReplyError(item._id);
     setReplyDrafts((prev) => ({
       ...prev,
       [item._id]: item.adminReply || "",
@@ -415,6 +453,7 @@ export default function SuggestionsScreen() {
   };
 
   const cancelEditingReply = (item: Suggestion) => {
+    clearReplyError(item._id);
     setReplyDrafts((prev) => ({
       ...prev,
       [item._id]: item.adminReply || "",
@@ -737,6 +776,7 @@ export default function SuggestionsScreen() {
                   const hasSavedReply = Boolean(item.adminReply?.trim());
                   const isEditingReply =
                     !hasSavedReply || Boolean(editingReplyIds[item._id]);
+                  const replyError = replyErrors[item._id];
 
                   return (
                     <View
@@ -932,23 +972,44 @@ export default function SuggestionsScreen() {
                           ) : (
                             <>
                               <AppInput
+                                ref={(el) => {
+                                  replyRefs.current[item._id] = el;
+                                }}
                                 placeholder="Write a reply visible only to this plot..."
                                 value={
                                   replyDrafts[item._id] ?? item.adminReply ?? ""
                                 }
-                                onChangeText={(val) =>
+                                onChangeText={(val) => {
                                   setReplyDrafts((prev) => ({
                                     ...prev,
                                     [item._id]: val,
-                                  }))
-                                }
+                                  }));
+                                  clearReplyError(item._id);
+                                }}
                                 multiline
                                 numberOfLines={2}
-                                style={{
-                                  minHeight: 68,
-                                  textAlignVertical: "top",
-                                }}
+                                style={[
+                                  {
+                                    minHeight: 68,
+                                    textAlignVertical: "top",
+                                  },
+                                  replyError
+                                    ? { borderColor: colors.danger }
+                                    : undefined,
+                                ]}
                               />
+                              {replyError ? (
+                                <View style={styles.inlineErrorRow}>
+                                  <Ionicons
+                                    name="alert-circle-outline"
+                                    size={14}
+                                    color={colors.danger}
+                                  />
+                                  <Text style={styles.inlineErrorText}>
+                                    {replyError}
+                                  </Text>
+                                </View>
+                              ) : null}
 
                               <View style={styles.adminFooterRow}>
                                 <TouchableOpacity
@@ -1090,13 +1151,42 @@ export default function SuggestionsScreen() {
               <Text style={styles.sectionHeading}>SUGGESTION DETAILS</Text>
               <Text style={styles.label}>Your Suggestion *</Text>
               <AppInput
+                ref={messageRef}
                 placeholder="e.g. Add extra seating near the garden walking track"
                 value={message}
-                onChangeText={setMessage}
+                onChangeText={(text) => {
+                  setMessage(text);
+                  if (messageError) setMessageError("");
+                  if (serverError) setServerError("");
+                }}
                 multiline
                 numberOfLines={4}
-                style={{ minHeight: 100, textAlignVertical: "top" }}
+                style={[
+                  { minHeight: 100, textAlignVertical: "top" },
+                  messageError ? { borderColor: colors.danger } : undefined,
+                ]}
               />
+              {messageError ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>{messageError}</Text>
+                </View>
+              ) : null}
+
+              {serverError ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>{serverError}</Text>
+                </View>
+              ) : null}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -1605,6 +1695,20 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13.5,
       fontWeight: "700",
       color: colors.danger,
+    },
+    inlineErrorRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
+    },
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.danger,
+      lineHeight: 16,
     },
     modalOverlay: {
       flex: 1,

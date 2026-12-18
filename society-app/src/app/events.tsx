@@ -42,6 +42,12 @@ interface SocietyEvent {
 
 type EventFilter = "ALL" | "UPCOMING" | "Meeting" | "Event";
 
+type FieldErrors = {
+  title?: string;
+  description?: string;
+  eventDate?: string;
+};
+
 export default function EventsScreen() {
   const { colors, sharedStyles } = useTheme();
   const { showAlert } = useAlert();
@@ -54,7 +60,8 @@ export default function EventsScreen() {
   const [filter, setFilter] = useState<EventFilter>("ALL");
   const [modalVisible, setModalVisible] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState("");
   const [rsvpingId, setRsvpingId] = useState<string | null>(null);
 
   // Admin form states
@@ -70,6 +77,16 @@ export default function EventsScreen() {
   const titleRef = useRef<AppInputRef>(null);
   const descriptionRef = useRef<AppInputRef>(null);
   const venueRef = useRef<AppInputRef>(null);
+
+  const clearFieldError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (serverError) setServerError("");
+  };
 
   useEffect(() => {
     if (!modalVisible) return;
@@ -94,7 +111,8 @@ export default function EventsScreen() {
     setDescription("");
     setVenue(t("defaultVenueValue"));
     setEventDate(new Date());
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
   };
 
   const openCreateModal = () => {
@@ -160,6 +178,7 @@ export default function EventsScreen() {
         selectedDate.getDate(),
       );
       setEventDate(updated);
+      clearFieldError("eventDate");
     }
   };
 
@@ -174,20 +193,41 @@ export default function EventsScreen() {
         0,
       );
       setEventDate(updated);
+      clearFieldError("eventDate");
     }
   };
 
   const handleCreateEvent = async () => {
-    setFormError("");
-    if (!title.trim() || !description.trim()) {
-      setFormError(
-        isGujarati
-          ? "શીર્ષક અને એજન્ડા / વિગત જરૂરી છે."
-          : "Title and Agenda / Description are required.",
-      );
+    setServerError("");
+    const errors: FieldErrors = {};
+
+    if (!title.trim()) {
+      errors.title = isGujarati
+        ? "મીટિંગ અથવા ઇવેન્ટનું શીર્ષક લખો."
+        : "Enter a meeting or event title.";
+    }
+    if (!description.trim()) {
+      errors.description = isGujarati
+        ? "એજન્ડા અથવા ટૂંકી વિગત લખો."
+        : "Add an agenda or short description.";
+    }
+    if (Number.isNaN(eventDate.getTime()) || eventDate.getTime() < Date.now() - 60_000) {
+      errors.eventDate = isGujarati
+        ? "કૃપા કરીને ભવિષ્યની તારીખ અને સમય પસંદ કરો."
+        : "Please select a future date and time.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.title) {
+        titleRef.current?.focus();
+      } else if (errors.description) {
+        descriptionRef.current?.focus();
+      }
       return;
     }
 
+    setFieldErrors({});
     setPublishing(true);
     try {
       const res = await fetch(API_URL, {
@@ -235,7 +275,7 @@ export default function EventsScreen() {
         { variant: "success" },
       );
     } catch (err: any) {
-      setFormError(err.message || "Could not publish. Please try again.");
+      setServerError(err.message || "Could not publish. Please try again.");
     } finally {
       setPublishing(false);
     }
@@ -737,10 +777,28 @@ export default function EventsScreen() {
                     : t("eventTitlePlaceholder")
                 }
                 value={title}
-                onChangeText={setTitle}
+                onChangeText={(text) => {
+                  setTitle(text);
+                  clearFieldError("title");
+                }}
                 returnKeyType="next"
                 onSubmitEditing={() => descriptionRef.current?.focus()}
+                style={
+                  fieldErrors.title ? { borderColor: colors.danger } : undefined
+                }
               />
+              {fieldErrors.title ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.title}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("agendaDescLabel")}</Text>
               <AppInput
@@ -751,10 +809,28 @@ export default function EventsScreen() {
                     : t("eventDescPlaceholder")
                 }
                 value={description}
-                onChangeText={setDescription}
+                onChangeText={(text) => {
+                  setDescription(text);
+                  clearFieldError("description");
+                }}
                 multiline
-                style={{ minHeight: 76, textAlignVertical: "top" }}
+                style={[
+                  { minHeight: 76, textAlignVertical: "top" },
+                  fieldErrors.description && { borderColor: colors.danger },
+                ]}
               />
+              {fieldErrors.description ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.description}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("venueLabel")}</Text>
               <View style={styles.venueInputWrapper}>
@@ -782,11 +858,21 @@ export default function EventsScreen() {
                   </TouchableOpacity>
                 )}
               </View>
+              {!venue.trim() && (
+                <Text style={styles.inlineHintText}>
+                  {isGujarati
+                    ? `ખાલી રાખશો તો "${t("defaultVenueValue")}" તરીકે સાચવાશે`
+                    : `Defaults to "${t("defaultVenueValue")}" if left blank`}
+                </Text>
+              )}
 
               <Text style={styles.label}>{t("dateTimeLabel")}</Text>
               <View style={styles.pickerRow}>
                 <TouchableOpacity
-                  style={styles.pickerBtn}
+                  style={[
+                    styles.pickerBtn,
+                    fieldErrors.eventDate && { borderColor: colors.danger },
+                  ]}
                   onPress={() => setShowDatePicker(true)}
                 >
                   <Ionicons
@@ -804,7 +890,10 @@ export default function EventsScreen() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.pickerBtn}
+                  style={[
+                    styles.pickerBtn,
+                    fieldErrors.eventDate && { borderColor: colors.danger },
+                  ]}
                   onPress={() => setShowTimePicker(true)}
                 >
                   <Ionicons
@@ -820,6 +909,18 @@ export default function EventsScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+              {fieldErrors.eventDate ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.eventDate}
+                  </Text>
+                </View>
+              ) : null}
 
               {showDatePicker && (
                 <DateTimePicker
@@ -840,16 +941,16 @@ export default function EventsScreen() {
                 />
               )}
 
-              {Boolean(formError) && (
-                <View style={styles.formErrorBox}>
+              {serverError ? (
+                <View style={styles.inlineErrorRow}>
                   <Ionicons
-                    name="alert-circle"
-                    size={16}
+                    name="alert-circle-outline"
+                    size={14}
                     color={colors.danger}
                   />
-                  <Text style={styles.formErrorText}>{formError}</Text>
+                  <Text style={styles.inlineErrorText}>{serverError}</Text>
                 </View>
-              )}
+              ) : null}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -1378,21 +1479,27 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
       color: colors.text,
     },
-    formErrorBox: {
+    inlineErrorRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      backgroundColor: colors.dangerLight,
-      borderRadius: radius.md,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginTop: 4,
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
     },
-    formErrorText: {
-      flex: 1,
-      fontSize: 13,
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
       fontWeight: "600",
       color: colors.danger,
+      lineHeight: 16,
+    },
+    inlineHintText: {
+      fontSize: 11.5,
+      fontWeight: "400",
+      color: colors.muted,
+      marginTop: -8,
+      marginBottom: 10,
+      lineHeight: 15,
     },
     modalFooter: {
       flexDirection: "row",

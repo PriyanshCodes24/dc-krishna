@@ -43,6 +43,14 @@ interface Plot {
   tenant?: { name: string; phone?: string };
 }
 
+type FieldErrors = {
+  plotNo?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  tenantName?: string;
+  tenantPhone?: string;
+};
+
 const parsePlotOrder = (plotNo: string) => {
   const clean = plotNo.trim().toUpperCase();
   const match = clean.match(/^([AB])-?(\d+)(?:-\d+)?$/);
@@ -67,7 +75,8 @@ export default function PlotDirectoryScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
   const [savingPlot, setSavingPlot] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState("");
   const [issuingPlotId, setIssuingPlotId] = useState<string | null>(null);
   const { isAdmin, adminPin, residentToken } = useAuth();
 
@@ -85,6 +94,16 @@ export default function PlotDirectoryScreen() {
   const ownerPhoneRef = useRef<AppInputRef>(null);
   const tenantNameRef = useRef<AppInputRef>(null);
   const tenantPhoneRef = useRef<AppInputRef>(null);
+
+  const clearFieldError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (serverError) setServerError("");
+  };
 
   const statusOptions = useMemo(
     () =>
@@ -191,7 +210,8 @@ export default function PlotDirectoryScreen() {
     setOwnerPhone("");
     setTenantName("");
     setTenantPhone("");
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
   };
 
   const closeModal = () => {
@@ -206,7 +226,8 @@ export default function PlotDirectoryScreen() {
   };
 
   const openEditModal = (plot: Plot) => {
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
     setEditingPlotId(plot._id);
     setPlotNo(plot.plotNo || "");
     setPlotStatus(plot.plotStatus || "Occupied - Owner");
@@ -278,42 +299,69 @@ export default function PlotDirectoryScreen() {
   }, [fetchPlots]);
 
   const handleSavePlot = async () => {
-    setFormError("");
+    setServerError("");
     const cleanPlot = plotNo.trim().toUpperCase();
     const cleanOwnerName = ownerName.trim();
     const cleanOwnerPhone = ownerPhone.replace(/\D/g, "");
     const cleanTenantName = tenantName.trim();
     const cleanTenantPhone = tenantPhone.replace(/\D/g, "");
 
-    if (!cleanPlot || !cleanOwnerName || !cleanOwnerPhone) {
-      setFormError(
-        isGujarati
-          ? "પ્લોટ નંબર, માલિકનું નામ અને મોબાઇલ નંબર જરૂરી છે."
-          : "Plot Number, Owner Name, and Owner Mobile Number are required.",
-      );
-      return;
-    }
+    const errors: FieldErrors = {};
 
-    if (cleanOwnerPhone.length < 10) {
-      setFormError(
-        isGujarati
-          ? "કૃપા કરીને માન્ય ૧૦-અંકનો માલિક મોબાઇલ નંબર નાખો."
-          : "Please enter a valid 10-digit Owner mobile number.",
-      );
-      return;
+    if (!cleanPlot) {
+      errors.plotNo = isGujarati
+        ? "પ્લોટ નંબર લખો (દા.ત. B75, A39)."
+        : "Enter a plot number (e.g. B75, A39).";
+    }
+    if (!cleanOwnerName) {
+      errors.ownerName = isGujarati
+        ? "માલિકનું પૂરું નામ લખો."
+        : "Enter the owner's full name.";
+    }
+    if (!cleanOwnerPhone) {
+      errors.ownerPhone = isGujarati
+        ? "માલિકનો મોબાઇલ નંબર લખો."
+        : "Enter the owner's mobile number.";
+    } else if (cleanOwnerPhone.length < 10) {
+      errors.ownerPhone = isGujarati
+        ? "માન્ય ૧૦-અંકનો મોબાઇલ નંબર નાખો."
+        : "Enter a valid 10-digit mobile number.";
     }
 
     if (plotStatus === "Occupied - Tenant") {
-      if (!cleanTenantName || cleanTenantPhone.length < 10) {
-        setFormError(
-          isGujarati
-            ? "કૃપા કરીને ભાડૂઆતનું નામ અને ૧૦-અંકનો મોબાઇલ નંબર નાખો."
-            : "Please enter Tenant Name and a valid 10-digit mobile number.",
-        );
-        return;
+      if (!cleanTenantName) {
+        errors.tenantName = isGujarati
+          ? "ભાડૂઆતનું નામ લખો."
+          : "Enter the tenant's name.";
+      }
+      if (!cleanTenantPhone) {
+        errors.tenantPhone = isGujarati
+          ? "ભાડૂઆતનો મોબાઇલ નંબર લખો."
+          : "Enter the tenant's mobile number.";
+      } else if (cleanTenantPhone.length < 10) {
+        errors.tenantPhone = isGujarati
+          ? "માન્ય ૧૦-અંકનો મોબાઇલ નંબર નાખો."
+          : "Enter a valid 10-digit mobile number.";
       }
     }
 
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.plotNo) {
+        plotNoRef.current?.focus();
+      } else if (errors.ownerName) {
+        ownerNameRef.current?.focus();
+      } else if (errors.ownerPhone) {
+        ownerPhoneRef.current?.focus();
+      } else if (errors.tenantName) {
+        tenantNameRef.current?.focus();
+      } else if (errors.tenantPhone) {
+        tenantPhoneRef.current?.focus();
+      }
+      return;
+    }
+
+    setFieldErrors({});
     setSavingPlot(true);
     try {
       const isEditing = Boolean(editingPlotId);
@@ -381,7 +429,7 @@ export default function PlotDirectoryScreen() {
         );
       }
     } catch (err: any) {
-      setFormError(err.message || "Could not save plot. Please try again.");
+      setServerError(err.message || "Could not save plot. Please try again.");
     } finally {
       setSavingPlot(false);
     }
@@ -910,12 +958,36 @@ export default function PlotDirectoryScreen() {
                 ref={plotNoRef}
                 placeholder="e.g. B75, A39, or B1-7"
                 value={plotNo}
-                onChangeText={setPlotNo}
+                onChangeText={(text) => {
+                  setPlotNo(text);
+                  clearFieldError("plotNo");
+                }}
                 autoCapitalize="characters"
                 maxLength={10}
                 returnKeyType="next"
                 onSubmitEditing={() => ownerNameRef.current?.focus()}
+                style={
+                  fieldErrors.plotNo ? { borderColor: colors.danger } : undefined
+                }
               />
+              {fieldErrors.plotNo ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.plotNo}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.inlineHintText}>
+                  {isGujarati
+                    ? "B1–B137 અથવા માન્ય A-વિંગ પ્લોટ નંબર"
+                    : "B1–B137 or registered A-wing plot"}
+                </Text>
+              )}
 
               <Text style={styles.label}>{t("occupancyStatusLabel")}</Text>
               <View style={styles.statusGrid}>
@@ -929,7 +1001,17 @@ export default function PlotDirectoryScreen() {
                         selected && styles.statusCardActive,
                       ]}
                       activeOpacity={0.8}
-                      onPress={() => setPlotStatus(opt.value)}
+                      onPress={() => {
+                        setPlotStatus(opt.value);
+                        if (opt.value !== "Occupied - Tenant") {
+                          setFieldErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.tenantName;
+                            delete next.tenantPhone;
+                            return next;
+                          });
+                        }
+                      }}
                     >
                       <Ionicons
                         name={opt.icon}
@@ -960,10 +1042,30 @@ export default function PlotDirectoryScreen() {
                 ref={ownerNameRef}
                 placeholder="e.g. Rajeshbhai Patel"
                 value={ownerName}
-                onChangeText={setOwnerName}
+                onChangeText={(text) => {
+                  setOwnerName(text);
+                  clearFieldError("ownerName");
+                }}
                 returnKeyType="next"
                 onSubmitEditing={() => ownerPhoneRef.current?.focus()}
+                style={
+                  fieldErrors.ownerName
+                    ? { borderColor: colors.danger }
+                    : undefined
+                }
               />
+              {fieldErrors.ownerName ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.ownerName}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("ownerMobileLabel")}</Text>
               <AppInput
@@ -972,7 +1074,10 @@ export default function PlotDirectoryScreen() {
                 keyboardType="phone-pad"
                 maxLength={11}
                 value={ownerPhone}
-                onChangeText={(text) => setOwnerPhone(formatPhoneInput(text))}
+                onChangeText={(text) => {
+                  setOwnerPhone(formatPhoneInput(text));
+                  clearFieldError("ownerPhone");
+                }}
                 returnKeyType={
                   plotStatus === "Occupied - Tenant" ? "next" : "done"
                 }
@@ -983,7 +1088,24 @@ export default function PlotDirectoryScreen() {
                     handleSavePlot();
                   }
                 }}
+                style={
+                  fieldErrors.ownerPhone
+                    ? { borderColor: colors.danger }
+                    : undefined
+                }
               />
+              {fieldErrors.ownerPhone ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.ownerPhone}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Section 3: Tenant Info (Conditional) */}
               {plotStatus === "Occupied - Tenant" && (
@@ -997,10 +1119,30 @@ export default function PlotDirectoryScreen() {
                     ref={tenantNameRef}
                     placeholder="e.g. Amitbhai Shah"
                     value={tenantName}
-                    onChangeText={setTenantName}
+                    onChangeText={(text) => {
+                      setTenantName(text);
+                      clearFieldError("tenantName");
+                    }}
                     returnKeyType="next"
                     onSubmitEditing={() => tenantPhoneRef.current?.focus()}
+                    style={
+                      fieldErrors.tenantName
+                        ? { borderColor: colors.danger }
+                        : undefined
+                    }
                   />
+                  {fieldErrors.tenantName ? (
+                    <View style={styles.inlineErrorRow}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={14}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.inlineErrorText}>
+                        {fieldErrors.tenantName}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   <Text style={styles.label}>{t("renterMobileLabel")}</Text>
                   <AppInput
@@ -1009,25 +1151,43 @@ export default function PlotDirectoryScreen() {
                     keyboardType="phone-pad"
                     maxLength={11}
                     value={tenantPhone}
-                    onChangeText={(text) =>
-                      setTenantPhone(formatPhoneInput(text))
-                    }
+                    onChangeText={(text) => {
+                      setTenantPhone(formatPhoneInput(text));
+                      clearFieldError("tenantPhone");
+                    }}
                     returnKeyType="done"
                     onSubmitEditing={handleSavePlot}
+                    style={
+                      fieldErrors.tenantPhone
+                        ? { borderColor: colors.danger }
+                        : undefined
+                    }
                   />
+                  {fieldErrors.tenantPhone ? (
+                    <View style={styles.inlineErrorRow}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={14}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.inlineErrorText}>
+                        {fieldErrors.tenantPhone}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               )}
 
-              {Boolean(formError) && (
-                <View style={styles.formErrorBox}>
+              {serverError ? (
+                <View style={styles.inlineErrorRow}>
                   <Ionicons
-                    name="alert-circle"
-                    size={16}
+                    name="alert-circle-outline"
+                    size={14}
                     color={colors.danger}
                   />
-                  <Text style={styles.formErrorText}>{formError}</Text>
+                  <Text style={styles.inlineErrorText}>{serverError}</Text>
                 </View>
-              )}
+              ) : null}
             </ScrollView>
 
             {/* Footer Action Buttons */}
@@ -1515,21 +1675,27 @@ const createStyles = (colors: ThemeColors) =>
       borderTopWidth: 1,
       borderTopColor: colors.border,
     },
-    formErrorBox: {
+    inlineErrorRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      backgroundColor: colors.dangerLight,
-      borderRadius: radius.md,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginTop: 6,
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
     },
-    formErrorText: {
-      flex: 1,
-      fontSize: 13,
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
       fontWeight: "600",
       color: colors.danger,
+      lineHeight: 16,
+    },
+    inlineHintText: {
+      fontSize: 11.5,
+      fontWeight: "400",
+      color: colors.muted,
+      marginTop: -6,
+      marginBottom: 10,
+      lineHeight: 15,
     },
     modalFooter: {
       flexDirection: "row",

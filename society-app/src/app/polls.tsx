@@ -44,6 +44,11 @@ interface Poll {
 
 type PollFilter = "ALL" | "OPEN" | "CLOSED" | "MY_VOTES";
 
+type FieldErrors = {
+  question?: string;
+  options?: string;
+};
+
 const parseJsonSafe = async (res: Response) => {
   const text = await res.text();
   try {
@@ -82,12 +87,23 @@ export default function PollsScreen() {
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState<string[]>(["Yes", "No"]);
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState("");
 
   // Modal input refs
   const questionRef = useRef<AppInputRef>(null);
   const descriptionRef = useRef<AppInputRef>(null);
   const optionRefs = useRef<(AppInputRef | null)[]>([]);
+
+  const clearFieldError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (serverError) setServerError("");
+  };
 
   useEffect(() => {
     if (!createModalVisible) return;
@@ -105,7 +121,8 @@ export default function PollsScreen() {
     setQuestion("");
     setDescription("");
     setOptions(["Yes", "No"]);
-    setFormError("");
+    setFieldErrors({});
+    setServerError("");
   };
 
   const openCreateModal = () => {
@@ -199,12 +216,14 @@ export default function PollsScreen() {
     const next = [...options];
     next[index] = value;
     setOptions(next);
+    clearFieldError("options");
   };
 
   const addOptionField = () => {
     if (options.length >= 5) return;
     const nextIndex = options.length;
     setOptions([...options, ""]);
+    clearFieldError("options");
     setTimeout(() => {
       optionRefs.current[nextIndex]?.focus();
     }, 100);
@@ -213,20 +232,40 @@ export default function PollsScreen() {
   const removeOptionField = (index: number) => {
     if (options.length <= 2) return;
     setOptions(options.filter((_, idx) => idx !== index));
+    clearFieldError("options");
   };
 
   const handleCreatePoll = async () => {
-    setFormError("");
+    setServerError("");
+    const cleanQuestion = question.trim();
     const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
-    if (!question.trim() || cleanOptions.length < 2) {
-      setFormError(
-        isGujarati
-          ? "મતદાનનો પ્રશ્ન અને ઓછામાં ઓછા ૨ વિકલ્પો જરૂરી છે."
-          : "Enter a poll question and at least 2 options.",
-      );
+
+    const errors: FieldErrors = {};
+
+    if (!cleanQuestion) {
+      errors.question = isGujarati
+        ? "મતદાનનો પ્રશ્ન લખો."
+        : "Enter a poll question.";
+    }
+
+    if (cleanOptions.length < 2) {
+      errors.options = isGujarati
+        ? "ઓછામાં ઓછા ૨ વિકલ્પો લખો."
+        : "Enter at least 2 poll options.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.question) {
+        questionRef.current?.focus();
+      } else if (errors.options) {
+        const firstEmptyIndex = options.findIndex((o) => !o.trim());
+        optionRefs.current[firstEmptyIndex >= 0 ? firstEmptyIndex : 0]?.focus();
+      }
       return;
     }
 
+    setFieldErrors({});
     setSubmitting(true);
     try {
       const res = await fetch(API_URL, {
@@ -238,7 +277,7 @@ export default function PollsScreen() {
         },
 
         body: JSON.stringify({
-          question: question.trim(),
+          question: cleanQuestion,
           description: description.trim(),
           options: cleanOptions,
         }),
@@ -254,7 +293,7 @@ export default function PollsScreen() {
         );
       }
     } catch (err: any) {
-      setFormError(err.message || "Failed to create poll.");
+      setServerError(err.message || "Failed to create poll.");
     } finally {
       setSubmitting(false);
     }
@@ -860,10 +899,30 @@ export default function PollsScreen() {
                 ref={questionRef}
                 placeholder={t("questionPlaceholder")}
                 value={question}
-                onChangeText={setQuestion}
+                onChangeText={(text) => {
+                  setQuestion(text);
+                  clearFieldError("question");
+                }}
                 returnKeyType="next"
                 onSubmitEditing={() => descriptionRef.current?.focus()}
+                style={
+                  fieldErrors.question
+                    ? { borderColor: colors.danger }
+                    : undefined
+                }
               />
+              {fieldErrors.question ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.question}
+                  </Text>
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("extraDetailsLabel")}</Text>
               <AppInput
@@ -879,9 +938,10 @@ export default function PollsScreen() {
                 <View style={styles.presetRow}>
                   <TouchableOpacity
                     style={styles.presetChip}
-                    onPress={() =>
-                      setOptions(isGujarati ? ["હા", "ના"] : ["Yes", "No"])
-                    }
+                    onPress={() => {
+                      setOptions(isGujarati ? ["હા", "ના"] : ["Yes", "No"]);
+                      clearFieldError("options");
+                    }}
                   >
                     <Text style={styles.presetChipText}>
                       {t("presetYesNo")}
@@ -889,13 +949,14 @@ export default function PollsScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.presetChip}
-                    onPress={() =>
+                    onPress={() => {
                       setOptions(
                         isGujarati
                           ? ["સંમત", "અસંમત", "તટસ્થ"]
                           : ["Agree", "Disagree", "Neutral"],
-                      )
-                    }
+                      );
+                      clearFieldError("options");
+                    }}
                   >
                     <Text style={styles.presetChipText}>
                       {t("presetAgreeDisagree")}
@@ -906,6 +967,7 @@ export default function PollsScreen() {
 
               {options.map((opt, idx) => {
                 const isLast = idx === options.length - 1;
+                const isOptionError = Boolean(fieldErrors.options) && !opt.trim();
                 return (
                   <View key={idx} style={styles.optionInputRow}>
                     <View style={{ flex: 1 }}>
@@ -924,6 +986,11 @@ export default function PollsScreen() {
                             handleCreatePoll();
                           }
                         }}
+                        style={
+                          isOptionError
+                            ? { borderColor: colors.danger }
+                            : undefined
+                        }
                       />
                     </View>
                     {options.length > 2 && (
@@ -942,6 +1009,19 @@ export default function PollsScreen() {
                 );
               })}
 
+              {fieldErrors.options ? (
+                <View style={styles.inlineErrorRow}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={14}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.inlineErrorText}>
+                    {fieldErrors.options}
+                  </Text>
+                </View>
+              ) : null}
+
               {options.length < 5 && (
                 <TouchableOpacity
                   style={styles.addOptBtn}
@@ -958,16 +1038,16 @@ export default function PollsScreen() {
                 </TouchableOpacity>
               )}
 
-              {Boolean(formError) && (
-                <View style={styles.formErrorBox}>
+              {serverError ? (
+                <View style={styles.inlineErrorRow}>
                   <Ionicons
-                    name="alert-circle"
-                    size={16}
+                    name="alert-circle-outline"
+                    size={14}
                     color={colors.danger}
                   />
-                  <Text style={styles.formErrorText}>{formError}</Text>
+                  <Text style={styles.inlineErrorText}>{serverError}</Text>
                 </View>
-              )}
+              ) : null}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -1508,21 +1588,19 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "700",
       fontSize: 13.5,
     },
-    formErrorBox: {
+    inlineErrorRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      backgroundColor: colors.dangerLight,
-      borderRadius: radius.md,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginTop: 4,
+      gap: 5,
+      marginTop: -6,
+      marginBottom: 10,
     },
-    formErrorText: {
-      flex: 1,
-      fontSize: 13,
+    inlineErrorText: {
+      flexShrink: 1,
+      fontSize: 12,
       fontWeight: "600",
       color: colors.danger,
+      lineHeight: 16,
     },
     modalFooter: {
       flexDirection: "row",
