@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Animated,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
@@ -61,6 +62,41 @@ const parseJsonSafe = async (res: Response) => {
     );
   }
 };
+
+function AnimatedProgressBar({
+  percentage,
+  isSelected,
+  styles,
+}: {
+  percentage: number;
+  isSelected: boolean;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const widthAnim = useRef(new Animated.Value(percentage)).current;
+
+  useEffect(() => {
+    Animated.timing(widthAnim, {
+      toValue: percentage,
+      duration: 380,
+      useNativeDriver: false,
+    }).start();
+  }, [percentage, widthAnim]);
+
+  const animatedWidth = widthAnim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ["0%", "100%"],
+  });
+
+  return (
+    <Animated.View
+      style={[
+        styles.progressFill,
+        { width: animatedWidth },
+        isSelected && styles.progressFillSelected,
+      ]}
+    />
+  );
+}
 
 export default function PollsScreen() {
   const {
@@ -731,12 +767,10 @@ export default function PollsScreen() {
                         onPress={() => handleVote(item, opt._id)}
                       >
                         {/* Background Progress Bar */}
-                        <View
-                          style={[
-                            styles.progressFill,
-                            { width: `${pct}%` },
-                            isMyVote && styles.progressFillSelected,
-                          ]}
+                        <AnimatedProgressBar
+                          percentage={pct}
+                          isSelected={isMyVote}
+                          styles={styles}
                         />
 
                         <View style={styles.optionContent}>
