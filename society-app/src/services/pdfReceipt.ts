@@ -90,7 +90,7 @@ const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
             <div style="margin-top: 22px; background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;">
               <div>
                 <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: #15803d; font-weight: 700;">Total Amount Paid</div>
-                <div style="font-size: 24px; font-weight: 800; color: #166534; margin-top: 2px;">&#8377;${receipt.amount.toLocaleString("en-IN")}</div>
+                <div style="font-size: 24px; font-weight: 800; color: #166534; margin-top: 2px;">₹${receipt.amount.toLocaleString("en-IN")}</div>
               </div>
               <div style="background-color: #16a34a; color: #ffffff; font-size: 12px; font-weight: 800; padding: 6px 14px; border-radius: 999px; letter-spacing: 1px;">
                 PAID
@@ -132,7 +132,7 @@ export const generateAndShareReceipt = async (receipt: ReceiptData) => {
       UTI: "com.adobe.pdf",
     });
   } else {
-    showAlert("Saved", `Receipt generated at: ${fileUri}`);
+    Alert.alert("Saved", `Receipt generated at: ${fileUri}`);
   }
 };
 
@@ -165,7 +165,7 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
 
       await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
 
-      showAlert(
+      Alert.alert(
         "Downloaded",
         `${fileName} has been saved directly to your Downloads folder.`
       );
@@ -197,7 +197,7 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
 
     await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
 
-    showAlert(
+    Alert.alert(
       "Receipt Downloaded",
       `${fileName} has been saved to your selected folder.`
     );
