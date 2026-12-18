@@ -17,6 +17,28 @@ export interface ReceiptData {
   createdAt?: string;
 }
 
+export type AlertHandler = (
+  title: string,
+  message: string,
+  buttons?: any[],
+  options?: {
+    variant?: "success" | "danger" | "warning" | "confirm" | "info";
+  },
+) => void;
+
+const notify = (
+  onAlert: AlertHandler | undefined,
+  title: string,
+  message: string,
+  variant: "success" | "info" = "success",
+) => {
+  if (onAlert) {
+    onAlert(title, message, undefined, { variant });
+  } else {
+    Alert.alert(title, message);
+  }
+};
+
 const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
   const dateStr = new Date(receipt.createdAt || Date.now()).toLocaleDateString(
     "en-IN",
@@ -24,7 +46,7 @@ const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
       day: "2-digit",
       month: "short",
       year: "numeric",
-    }
+    },
   );
 
   const html = `
@@ -116,7 +138,10 @@ const buildReceiptBase64 = async (receipt: ReceiptData): Promise<string> => {
   return base64;
 };
 
-export const generateAndShareReceipt = async (receipt: ReceiptData) => {
+export const generateAndShareReceipt = async (
+  receipt: ReceiptData,
+  onAlert?: AlertHandler,
+) => {
   const base64 = await buildReceiptBase64(receipt);
   const safeReceiptNo = receipt.receiptNo.replace(/[^a-zA-Z0-9-_]/g, "_");
   const fileUri = `${FileSystem.cacheDirectory}${safeReceiptNo}_${receipt.plotNo}.pdf`;
@@ -132,11 +157,14 @@ export const generateAndShareReceipt = async (receipt: ReceiptData) => {
       UTI: "com.adobe.pdf",
     });
   } else {
-    Alert.alert("Saved", `Receipt generated at: ${fileUri}`);
+    notify(onAlert, "Saved", `Receipt generated at: ${fileUri}`, "success");
   }
 };
 
-export const downloadReceiptPdf = async (receipt: ReceiptData) => {
+export const downloadReceiptPdf = async (
+  receipt: ReceiptData,
+  onAlert?: AlertHandler,
+) => {
   const base64 = await buildReceiptBase64(receipt);
   const safeReceiptNo = receipt.receiptNo.replace(/[^a-zA-Z0-9-_]/g, "_");
   const fileName = `${safeReceiptNo}_${receipt.plotNo}.pdf`;
@@ -160,14 +188,16 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
           mimeType: "application/pdf",
         },
         "Download",
-        cleanPath
+        cleanPath,
       );
 
       await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
 
-      Alert.alert(
+      notify(
+        onAlert,
         "Downloaded",
-        `${fileName} has been saved directly to your Downloads folder.`
+        `${fileName} has been saved directly to your Downloads folder.`,
+        "success",
       );
       return;
     } catch (err) {
@@ -188,7 +218,7 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
     const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
       permissions.directoryUri,
       fileName,
-      "application/pdf"
+      "application/pdf",
     );
 
     await FileSystem.writeAsStringAsync(destUri, base64, {
@@ -197,9 +227,11 @@ export const downloadReceiptPdf = async (receipt: ReceiptData) => {
 
     await FileSystem.deleteAsync(tempFileUri, { idempotent: true });
 
-    Alert.alert(
+    notify(
+      onAlert,
       "Receipt Downloaded",
-      `${fileName} has been saved to your selected folder.`
+      `${fileName} has been saved to your selected folder.`,
+      "success",
     );
     return;
   }

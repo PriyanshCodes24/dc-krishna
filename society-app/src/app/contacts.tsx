@@ -37,7 +37,7 @@ const ROLE_OPTIONS = [
   { value: "Carpenter", gu: "સુથાર (Carpenter)" },
   { value: "Painter", gu: "પેઇન્ટર (Painter)" },
   { value: "Cable / Internet", gu: "કેબલ / ઇન્ટરનેટ" },
-  { value: "Water Tenker", gu: "પાણીનું ટેન્કર (Water Tanker)" },
+  { value: "Water Tanker", gu: "પાણીનું ટેન્કર (Water Tanker)" },
   { value: "Other (Custom)...", gu: "અન્ય (જાતે લખો)..." },
 ] as const;
 
@@ -201,6 +201,7 @@ export default function UsefulNumbersScreen() {
     const cleanRole = finalRole;
     const cleanName = name.trim();
     const cleanPhone = phone.replace(/[^\d+]/g, "");
+    const digitCount = cleanPhone.replace(/\D/g, "").length;
 
     const errors: FieldErrors = {};
 
@@ -211,13 +212,17 @@ export default function UsefulNumbersScreen() {
     }
     if (!cleanName) {
       errors.name = isGujarati
-        ? "વ્યક્તિ અથવા હેલ્પલાઇનનું નામ લખો."
-        : "Enter the person or helpline name.";
+        ? "વ્યક્તિનું નામ લખો."
+        : "Enter the person name.";
     }
     if (!cleanPhone) {
       errors.phone = isGujarati
         ? "ફોન નંબર લખો."
-        : "Enter a phone or helpline number.";
+        : "Enter a phone number.";
+    } else if (digitCount < 3) {
+      errors.phone = isGujarati
+        ? "માન્ય ફોન નંબર લખો."
+        : "Enter a valid phone number.";
     }
 
     if (Object.keys(errors).length > 0) {
@@ -538,7 +543,9 @@ export default function UsefulNumbersScreen() {
                       : t("addUsefulNumberTitle")}
                   </Text>
                   <Text style={styles.modalSubtitle}>
-                    {t("profileSubtitle")}
+                    {isGujarati
+                      ? "સોસાયટીના હેલ્પલાઇન અને કારીગરોની યાદી"
+                      : "Society helper & helpline directory"}
                   </Text>
                 </View>
               </View>

@@ -501,8 +501,8 @@ export default function PollsScreen() {
         )}
       </View>
 
-      {/* Admin-Only Live Status Summary Strip */}
-      {isAdmin && (
+      {/* Admin Live Status Summary Strip OR Resident Sign-In Prompt */}
+      {isAdmin ? (
         <View style={styles.summaryStrip}>
           <View style={styles.summaryLeft}>
             <View style={styles.summaryIconBox}>
@@ -542,7 +542,18 @@ export default function PollsScreen() {
             </TouchableOpacity>
           )}
         </View>
-      )}
+      ) : !isResidentLoggedIn ? (
+        <View style={styles.residentSignInRow}>
+          <TouchableOpacity
+            style={styles.signInChip}
+            onPress={openLoginModal}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="log-in-outline" size={14} color={colors.primary} />
+            <Text style={styles.signInChipText}>{t("signInToVoteBtn")}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Filter Pills */}
       <View style={styles.filterContainer}>
@@ -1168,6 +1179,11 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.md,
       paddingHorizontal: 14,
       paddingVertical: 10,
+      marginBottom: spacing.sm,
+    },
+    residentSignInRow: {
+      flexDirection: "row",
+      alignItems: "center",
       marginBottom: spacing.sm,
     },
     summaryLeft: {
