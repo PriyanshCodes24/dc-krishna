@@ -86,7 +86,7 @@ export function PlotLoginModal() {
       setServerError("");
 
       if (!isResidentLoggedIn) {
-        fetch(`${API_BASE_URL}/plots?t=${Date.now()}`)
+        fetch(`${API_BASE_URL}/auth/plot-list?t=${Date.now()}`)
           .then((res) => (res.ok ? res.json() : []))
           .then((data) => {
             if (Array.isArray(data)) {
