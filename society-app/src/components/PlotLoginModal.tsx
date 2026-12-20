@@ -87,13 +87,18 @@ export function PlotLoginModal() {
 
       if (!isResidentLoggedIn) {
         fetch(`${API_BASE_URL}/auth/plot-list?t=${Date.now()}`)
-          .then((res) => (res.ok ? res.json() : []))
+          .then(async (res) => {
+            const text = await res.text();
+            console.log("plot-list status:", res.status, text.slice(0, 200));
+            if (!res.ok) return [];
+            return JSON.parse(text);
+          })
           .then((data) => {
             if (Array.isArray(data)) {
               setAllPlots(data);
             }
           })
-          .catch(() => {});
+          .catch((err) => console.warn("plot-list error:", err.message));
       }
     }
   }, [loginModalVisible, isResidentLoggedIn]);

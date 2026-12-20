@@ -1,6 +1,15 @@
 // middleware/authMiddleware.js
 const crypto = require("crypto");
 
+const PUBLIC_PATHS = [
+  "/auth/login",
+  "/auth/check-plot",
+  "/auth/setup-password",
+  "/auth/request-reset",
+  "/auth/verify-pin",
+  "/auth/plot-list",
+];
+
 const TOKEN_SECRET =
   process.env.JWT_SECRET || process.env.ADMIN_PIN || "dc-krishna-secret";
 
@@ -39,6 +48,10 @@ function verifyResidentToken(token) {
 }
 
 const authMiddleware = (req, res, next) => {
+  if (PUBLIC_PATHS.includes(req.path)) {
+    return next();
+  }
+
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
