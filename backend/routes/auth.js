@@ -262,4 +262,17 @@ router.post("/reset-plot-password", requireAdmin, async (req, res) => {
   }
 });
 
+// Public list for the login modal search dropdown (minimal fields only)
+router.get("/plot-list", async (req, res) => {
+  try {
+    const plots = await Plot.find({}, { _id: 1, plotNo: 1, "owner.name": 1 })
+      .sort({ plotNo: 1 })
+      .lean();
+    res.json(plots);
+  } catch (err) {
+    console.error("Error fetching plot list:", err);
+    res.status(500).json({ error: "Failed to load plot list" });
+  }
+});
+
 module.exports = router;
