@@ -92,7 +92,6 @@ export function PlotLoginModal() {
         fetch(`${API_BASE_URL}/auth/plot-list?t=${Date.now()}`)
           .then(async (res) => {
             const text = await res.text();
-            console.log("plot-list status:", res.status, text.slice(0, 200));
             if (!res.ok) return [];
             return JSON.parse(text);
           })
