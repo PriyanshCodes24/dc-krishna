@@ -63,6 +63,7 @@ export function PlotLoginModal() {
   const plotInputRef = useRef<AppInputRef>(null);
   const setupCodeRef = useRef<AppInputRef>(null);
   const passwordRef = useRef<AppInputRef>(null);
+  const wasVisibleRef = useRef(false);
 
   const clearFieldError = (key: keyof FieldErrors) => {
     setFieldErrors((prev) => {
@@ -75,7 +76,9 @@ export function PlotLoginModal() {
   };
 
   useEffect(() => {
-    if (loginModalVisible) {
+    const justOpened = loginModalVisible && !wasVisibleRef.current;
+    wasVisibleRef.current = loginModalVisible;
+    if (justOpened) {
       setDisplayLoggedIn(isResidentLoggedIn);
       setStep("plot");
       setPlotInput("");

@@ -130,6 +130,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data;
   };
 
+  const loginPlot = async (plotNo: string, password: string) => {
+    const res = await fetch(`${baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        plotNo: plotNo.trim(),
+        password: password.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Invalid plot credentials.");
+    }
+    setLoginModalVisible(false);
+    await saveResidentSession({
+      token: data.token,
+      plotNo: data.plotNo,
+      ownerName: data.ownerName,
+    });
+  };
+
   const setupPlotPassword = async (
     plotNo: string,
     setupCode: string,
@@ -144,26 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!res.ok) {
       throw new Error(data.error || "Failed to set up plot password.");
     }
-    await saveResidentSession({
-      token: data.token,
-      plotNo: data.plotNo,
-      ownerName: data.ownerName,
-    });
-  };
-
-  const loginPlot = async (plotNo: string, password: string) => {
-    const res = await fetch(`${baseUrl}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        plotNo: plotNo.trim(),
-        password: password.trim(),
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || "Invalid plot credentials.");
-    }
+    setLoginModalVisible(false);
     await saveResidentSession({
       token: data.token,
       plotNo: data.plotNo,
