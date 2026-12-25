@@ -2,8 +2,15 @@ const mongoose = require("mongoose");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const Receipt = require("../models/Receipt");
+const Plot = require("../models/Plot");
 const requireAdmin = require("../middleware/adminAuth");
-const { normalizePlotNo } = require("../utils/plotHelper");
+const {
+  normalizePlotNo,
+  isValidKrishnaFormat,
+} = require("../utils/plotHelper");
+
+// Allows English letters, Gujarati Unicode letters, and spaces
+const NAME_REGEX = /^[A-Za-z\u0A80-\u0AFF\s]+$/;
 
 const router = express.Router();
 
@@ -66,15 +73,40 @@ router.get("/", async (req, res) => {
 router.post("/", requireAdmin, async (req, res) => {
   try {
     const cleanPlot = normalizePlotNo(req.body.plotNo || "");
+    const payerName = String(req.body.payerName || "").trim();
     const generatedBy = String(req.body.generatedBy || "").trim();
 
     if (!cleanPlot) {
       return res.status(400).json({ error: "Plot number is required." });
     }
+    if (!isValidKrishnaFormat(cleanPlot)) {
+      return res.status(400).json({
+        error: `Plot ${cleanPlot} is not a valid Krishna Parivaar plot.`,
+      });
+    }
+
+    const existingPlot = await Plot.findOne({ plotNo: cleanPlot }).lean();
+    if (!existingPlot) {
+      return res.status(404).json({
+        error: `Plot ${cleanPlot} is not registered in the directory. Add the plot first before issuing a receipt.`,
+      });
+    }
+
+    if (!payerName || !NAME_REGEX.test(payerName)) {
+      return res.status(400).json({
+        error: "Payer name must contain only letters and spaces.",
+      });
+    }
+
     if (!generatedBy) {
       return res
         .status(400)
         .json({ error: "Collected By (Committee Member) is required." });
+    }
+    if (!NAME_REGEX.test(generatedBy)) {
+      return res.status(400).json({
+        error: "Collector name must contain only letters and spaces.",
+      });
     }
 
     const count = await Receipt.countDocuments();
@@ -84,6 +116,7 @@ router.post("/", requireAdmin, async (req, res) => {
     const receipt = await Receipt.create({
       ...req.body,
       plotNo: cleanPlot,
+      payerName,
       generatedBy,
       receiptNo,
     });

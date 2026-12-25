@@ -38,6 +38,8 @@ const PURPOSE_OPTIONS = [
   { value: "Other (Custom)...", gu: "અન્ય (જાતે લખો)..." },
 ] as const;
 
+const NAME_REGEX = /^[A-Za-z\u0A80-\u0AFF\s]+$/;
+
 type PaymentMode = "Cash" | "UPI" | "Cheque" | "Bank Transfer";
 
 const PAYMENT_MODES: {
@@ -100,13 +102,9 @@ export default function ReceiptsScreen() {
   );
 
   const defaultCollector = useMemo(() => {
-    if (residentName && residentPlotNo) {
-      return `${residentName} (${residentPlotNo})`;
-    }
-    if (residentName) return residentName;
-    if (residentPlotNo) return `Committee (${residentPlotNo})`;
+    if (residentName) return residentName.trim();
     return "";
-  }, [residentName, residentPlotNo]);
+  }, [residentName]);
 
   const [plotNo, setPlotNo] = useState("");
   const [payerName, setPayerName] = useState("");
@@ -262,6 +260,10 @@ export default function ReceiptsScreen() {
       errors.payerName = isGujarati
         ? "ચુકવનારનું નામ લખો."
         : "Enter the payer's name.";
+    } else if (!NAME_REGEX.test(cleanPayer)) {
+      errors.payerName = isGujarati
+        ? "નામમાં ફક્ત અક્ષરો જ વાપરો."
+        : "Name can only contain letters and spaces.";
     }
     if (isCustomPurpose && !finalPurpose) {
       errors.customPurpose = isGujarati
@@ -279,6 +281,10 @@ export default function ReceiptsScreen() {
       errors.generatedBy = isGujarati
         ? "ઉઘરાવનારનું નામ લખો."
         : "Enter the collector's name.";
+    } else if (!NAME_REGEX.test(cleanCollector)) {
+      errors.generatedBy = isGujarati
+        ? "નામમાં ફક્ત અક્ષરો જ વાપરો."
+        : "Name can only contain letters and spaces.";
     }
 
     if (Object.keys(errors).length > 0) {
@@ -438,20 +444,20 @@ export default function ReceiptsScreen() {
   };
 
   const handleShare = async (receipt: Receipt) => {
-  setBusyReceiptId(receipt._id);
-  try {
-    await generateAndShareReceipt(receipt, showAlert);
-  } catch (err: any) {
-    showAlert(
-      t("shareFailedTitle"),
-      err.message || "Could not share PDF.",
-      undefined,
-      { variant: "danger" },
-    );
-  } finally {
-    setBusyReceiptId(null);
-  }
-};
+    setBusyReceiptId(receipt._id);
+    try {
+      await generateAndShareReceipt(receipt, showAlert);
+    } catch (err: any) {
+      showAlert(
+        t("shareFailedTitle"),
+        err.message || "Could not share PDF.",
+        undefined,
+        { variant: "danger" },
+      );
+    } finally {
+      setBusyReceiptId(null);
+    }
+  };
 
   const filteredReceipts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -959,7 +965,7 @@ export default function ReceiptsScreen() {
                 placeholder="e.g. Rajeshbhai Patel"
                 value={payerName}
                 onChangeText={(text) => {
-                  setPayerName(text);
+                  setPayerName(text.replace(/[^A-Za-z\u0A80-\u0AFF\s]/g, ""));
                   clearFieldError("payerName");
                 }}
                 returnKeyType="next"
@@ -1113,7 +1119,9 @@ export default function ReceiptsScreen() {
                   placeholder="e.g. Rameshbhai Shah (B12)"
                   value={generatedBy}
                   onChangeText={(text) => {
-                    setGeneratedBy(text);
+                    setGeneratedBy(
+                      text.replace(/[^A-Za-z\u0A80-\u0AFF\s]/g, ""),
+                    );
                     clearFieldError("generatedBy");
                   }}
                   returnKeyType="next"
