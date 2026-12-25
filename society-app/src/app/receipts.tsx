@@ -269,9 +269,7 @@ export default function ReceiptsScreen() {
         : "Enter a custom purpose.";
     }
     if (!rawAmount) {
-      errors.amount = isGujarati
-        ? "રકમ લખો."
-        : "Enter the payment amount.";
+      errors.amount = isGujarati ? "રકમ લખો." : "Enter the payment amount.";
     } else if (Number.isNaN(numericAmount) || numericAmount <= 0) {
       errors.amount = isGujarati
         ? "₹0 થી વધુની માન્ય રકમ નાખો."
@@ -352,7 +350,9 @@ export default function ReceiptsScreen() {
         { variant: "success" },
       );
     } catch (err: any) {
-      setServerError(err.message || "Could not save receipt. Please try again.");
+      setServerError(
+        err.message || "Could not save receipt. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -424,7 +424,7 @@ export default function ReceiptsScreen() {
   const handleDownload = async (receipt: Receipt) => {
     setBusyReceiptId(receipt._id);
     try {
-      await downloadReceiptPdf(receipt);
+      await downloadReceiptPdf(receipt, showAlert);
     } catch (err: any) {
       showAlert(
         t("downloadFailedTitle"),
@@ -438,20 +438,20 @@ export default function ReceiptsScreen() {
   };
 
   const handleShare = async (receipt: Receipt) => {
-    setBusyReceiptId(receipt._id);
-    try {
-      await generateAndShareReceipt(receipt);
-    } catch (err: any) {
-      showAlert(
-        t("shareFailedTitle"),
-        err.message || "Could not share PDF.",
-        undefined,
-        { variant: "danger" },
-      );
-    } finally {
-      setBusyReceiptId(null);
-    }
-  };
+  setBusyReceiptId(receipt._id);
+  try {
+    await generateAndShareReceipt(receipt, showAlert);
+  } catch (err: any) {
+    showAlert(
+      t("shareFailedTitle"),
+      err.message || "Could not share PDF.",
+      undefined,
+      { variant: "danger" },
+    );
+  } finally {
+    setBusyReceiptId(null);
+  }
+};
 
   const filteredReceipts = useMemo(() => {
     const q = search.trim().toLowerCase();
