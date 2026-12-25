@@ -92,12 +92,6 @@ router.post("/", requireAdmin, async (req, res) => {
       });
     }
 
-    // if (!NAME_REGEX.test(generatedBy)) {
-    //   return res.status(400).json({
-    //     error: "Collector name must contain only letters and spaces.",
-    //   });
-    // }
-
     const count = await Receipt.countDocuments();
     const year = new Date().getFullYear();
     const receiptNo = `RCP-${year}-${String(count + 1).padStart(3, "0")}`;
