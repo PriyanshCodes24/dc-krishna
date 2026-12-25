@@ -92,17 +92,6 @@ router.post("/", requireAdmin, async (req, res) => {
       });
     }
 
-    if (!payerName || !NAME_REGEX.test(payerName)) {
-      return res.status(400).json({
-        error: "Payer name must contain only letters and spaces.",
-      });
-    }
-
-    if (!generatedBy) {
-      return res
-        .status(400)
-        .json({ error: "Collected By (Committee Member) is required." });
-    }
     if (!NAME_REGEX.test(generatedBy)) {
       return res.status(400).json({
         error: "Collector name must contain only letters and spaces.",

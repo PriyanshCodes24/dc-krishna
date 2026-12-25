@@ -102,9 +102,13 @@ export default function ReceiptsScreen() {
   );
 
   const defaultCollector = useMemo(() => {
-    if (residentName) return residentName.trim();
+    if (residentName && residentPlotNo) {
+      return `${residentName} (${residentPlotNo})`;
+    }
+    if (residentName) return residentName;
+    if (residentPlotNo) return `Committee (${residentPlotNo})`;
     return "";
-  }, [residentName]);
+  }, [residentName, residentPlotNo]);
 
   const [plotNo, setPlotNo] = useState("");
   const [payerName, setPayerName] = useState("");
@@ -281,10 +285,6 @@ export default function ReceiptsScreen() {
       errors.generatedBy = isGujarati
         ? "ઉઘરાવનારનું નામ લખો."
         : "Enter the collector's name.";
-    } else if (!NAME_REGEX.test(cleanCollector)) {
-      errors.generatedBy = isGujarati
-        ? "નામમાં ફક્ત અક્ષરો જ વાપરો."
-        : "Name can only contain letters and spaces.";
     }
 
     if (Object.keys(errors).length > 0) {
@@ -1119,9 +1119,7 @@ export default function ReceiptsScreen() {
                   placeholder="e.g. Rameshbhai Shah (B12)"
                   value={generatedBy}
                   onChangeText={(text) => {
-                    setGeneratedBy(
-                      text.replace(/[^A-Za-z\u0A80-\u0AFF\s]/g, ""),
-                    );
+                    setGeneratedBy(text);
                     clearFieldError("generatedBy");
                   }}
                   returnKeyType="next"
